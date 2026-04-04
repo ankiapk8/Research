@@ -6,8 +6,27 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useState } from "react";
 import { format } from "date-fns";
-import { Search, Plus } from "lucide-react";
+import { Search, Plus, ImageOff } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+
+function RadiologyThumb({ value }: { value: string | null | undefined }) {
+  const isStoredPath = value?.startsWith("/objects/");
+  const isExternalUrl = value && (value.startsWith("http://") || value.startsWith("https://"));
+  const src = isStoredPath ? `/api/storage${value}` : isExternalUrl ? value : null;
+
+  if (!src) {
+    return <span className="text-muted-foreground/40"><ImageOff className="w-5 h-5" /></span>;
+  }
+
+  return (
+    <img
+      src={src}
+      alt="Radiology"
+      className="w-12 h-12 object-cover rounded border bg-muted"
+      onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
+    />
+  );
+}
 
 export default function Patients() {
   const [search, setSearch] = useState("");
@@ -42,6 +61,7 @@ export default function Patients() {
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead>Radiology</TableHead>
                 <TableHead>Patient ID</TableHead>
                 <TableHead>Name</TableHead>
                 <TableHead>Age</TableHead>
@@ -54,6 +74,7 @@ export default function Patients() {
               {isLoading ? (
                 [...Array(5)].map((_, i) => (
                   <TableRow key={i}>
+                    <TableCell><Skeleton className="w-12 h-12 rounded" /></TableCell>
                     <TableCell><Skeleton className="h-4 w-20" /></TableCell>
                     <TableCell><Skeleton className="h-4 w-32" /></TableCell>
                     <TableCell><Skeleton className="h-4 w-8" /></TableCell>
@@ -64,13 +85,18 @@ export default function Patients() {
                 ))
               ) : data?.patients.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center h-24 text-muted-foreground">
+                  <TableCell colSpan={7} className="text-center h-24 text-muted-foreground">
                     No patients found.
                   </TableCell>
                 </TableRow>
               ) : (
                 data?.patients.map((patient) => (
                   <TableRow key={patient.id} className="cursor-pointer hover:bg-muted/50 transition-colors">
+                    <TableCell>
+                      <Link href={`/patients/${patient.id}`}>
+                        <RadiologyThumb value={patient.radiologyImageFilePathOrLink} />
+                      </Link>
+                    </TableCell>
                     <TableCell className="font-medium">
                       <Link href={`/patients/${patient.id}`} className="block w-full h-full text-primary hover:underline">
                         {patient.patientId}

@@ -44,12 +44,20 @@ interface PatientFormProps {
   isEdit?: boolean;
 }
 
+function sanitizeFilename(name: string): string {
+  return name.trim().replace(/[^a-zA-Z0-9_\-\.]/g, "_").replace(/_+/g, "_");
+}
+
 function RadiologyUploader({
   value,
   onChange,
+  patientId,
+  patientName,
 }: {
   value: string | null | undefined;
   onChange: (val: string) => void;
+  patientId?: string;
+  patientName?: string;
 }) {
   const { toast } = useToast();
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -69,7 +77,13 @@ function RadiologyUploader({
     if (!file) return;
     const localUrl = URL.createObjectURL(file);
     setPreviewUrl(localUrl);
-    await uploadFile(file);
+
+    const ext = file.name.includes(".") ? file.name.split(".").pop() : "jpg";
+    const id = sanitizeFilename(patientId || "unknown");
+    const name = sanitizeFilename(patientName || "patient");
+    const renamedFile = new File([file], `${id}_${name}.${ext}`, { type: file.type });
+
+    await uploadFile(renamedFile);
   };
 
   const isStoredPath = value?.startsWith("/objects/");
@@ -198,6 +212,9 @@ export function PatientForm({ initialData, isEdit }: PatientFormProps) {
     resolver: zodResolver(patientSchema),
     defaultValues,
   });
+
+  const watchedPatientId = form.watch("patientId");
+  const watchedPatientName = form.watch("patientName");
 
   const onSubmit = async (data: PatientFormValues) => {
     try {
@@ -378,6 +395,8 @@ export function PatientForm({ initialData, isEdit }: PatientFormProps) {
                   <RadiologyUploader
                     value={field.value}
                     onChange={field.onChange}
+                    patientId={watchedPatientId}
+                    patientName={watchedPatientName}
                   />
                 </FormControl>
                 <FormMessage />

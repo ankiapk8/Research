@@ -1,8 +1,17 @@
-# Workspace
+# Patient Research Data Collection
 
 ## Overview
 
-pnpm workspace monorepo using TypeScript. Each package manages its own dependencies.
+A full-stack medical research data collection web application for collecting and managing clinical patient records. Built with React + Vite frontend and Express backend with PostgreSQL database.
+
+## Features
+
+- Clinical dashboard with stats (total patients, sex breakdown, age distribution, top diagnoses)
+- Patient list with search and filter
+- Full patient data entry form with all clinical fields organized into sections
+- View and edit existing patient records
+- Delete patient records with confirmation
+- Recharts-powered visualizations
 
 ## Stack
 

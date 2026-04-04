@@ -16,6 +16,14 @@ import {
 
 const router: IRouter = Router();
 
+function serializePatient<T extends { createdAt: Date | string; updatedAt: Date | string }>(p: T) {
+  return {
+    ...p,
+    createdAt: p.createdAt instanceof Date ? p.createdAt.toISOString() : p.createdAt,
+    updatedAt: p.updatedAt instanceof Date ? p.updatedAt.toISOString() : p.updatedAt,
+  };
+}
+
 router.get("/patients", async (req, res): Promise<void> => {
   const parsed = ListPatientsQueryParams.safeParse(req.query);
   if (!parsed.success) {
@@ -60,7 +68,7 @@ router.get("/patients", async (req, res): Promise<void> => {
     .from(patientsTable)
     .then((r) => r[0]?.count ?? 0);
 
-  res.json(ListPatientsResponse.parse({ patients, total }));
+  res.json(ListPatientsResponse.parse({ patients: patients.map(serializePatient), total }));
 });
 
 router.post("/patients", async (req, res): Promise<void> => {
@@ -73,7 +81,7 @@ router.post("/patients", async (req, res): Promise<void> => {
 
   const [patient] = await db.insert(patientsTable).values(parsed.data).returning();
 
-  res.status(201).json(GetPatientResponse.parse(patient));
+  res.status(201).json(GetPatientResponse.parse(serializePatient(patient!)));
 });
 
 router.get("/patients/stats", async (_req, res): Promise<void> => {
@@ -151,7 +159,7 @@ router.get("/patients/:id", async (req, res): Promise<void> => {
     return;
   }
 
-  res.json(GetPatientResponse.parse(patient));
+  res.json(GetPatientResponse.parse(serializePatient(patient)));
 });
 
 router.patch("/patients/:id", async (req, res): Promise<void> => {
@@ -179,7 +187,7 @@ router.patch("/patients/:id", async (req, res): Promise<void> => {
     return;
   }
 
-  res.json(UpdatePatientResponse.parse(patient));
+  res.json(UpdatePatientResponse.parse(serializePatient(patient)));
 });
 
 router.delete("/patients/:id", async (req, res): Promise<void> => {

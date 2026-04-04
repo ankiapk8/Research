@@ -9,6 +9,7 @@
 export * from "./ageBracket";
 export * from "./createPatientBody";
 export * from "./diagnosisCount";
+export * from "./errorEnvelope";
 export * from "./errorResponse";
 export * from "./healthStatus";
 export * from "./listPatientsParams";
@@ -16,3 +17,5 @@ export * from "./listPatientsResponse";
 export * from "./patient";
 export * from "./patientStats";
 export * from "./updatePatientBody";
+export * from "./uploadUrlRequest";
+export * from "./uploadUrlResponse";

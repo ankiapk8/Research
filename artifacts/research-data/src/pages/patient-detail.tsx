@@ -139,7 +139,31 @@ export default function PatientDetail() {
 
             <div className="bg-card border rounded-lg p-6">
               <h2 className="text-lg font-semibold border-b pb-2 mb-4">Radiology & AI</h2>
-              <Field label="Radiology Image / Link" value={patient.radiologyImageFilePathOrLink} />
+              {patient.radiologyImageFilePathOrLink ? (
+                <div className="mb-4">
+                  <div className="text-sm font-medium text-muted-foreground mb-2">Radiology Image</div>
+                  {patient.radiologyImageFilePathOrLink.startsWith("/objects/") ? (
+                    <div className="border rounded-lg overflow-hidden bg-muted/30 max-w-lg">
+                      <img
+                        src={`/api/storage${patient.radiologyImageFilePathOrLink}`}
+                        alt="Radiology image"
+                        className="w-full max-h-96 object-contain"
+                        data-testid="img-radiology-detail"
+                      />
+                    </div>
+                  ) : (
+                    <a
+                      href={patient.radiologyImageFilePathOrLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-sm text-primary underline break-all"
+                      data-testid="link-radiology"
+                    >
+                      {patient.radiologyImageFilePathOrLink}
+                    </a>
+                  )}
+                </div>
+              ) : null}
               <Field label="AI Prediction Output" value={patient.aiPredictionOutput} />
             </div>
 

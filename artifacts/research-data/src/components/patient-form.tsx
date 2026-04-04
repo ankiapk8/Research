@@ -1,5 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
+import { useState } from "react";
 import * as z from "zod";
 import { Button } from "@/components/ui/button";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -10,6 +11,8 @@ import { useToast } from "@/hooks/use-toast";
 import { useLocation } from "wouter";
 import { useCreatePatient, useUpdatePatient, getListPatientsQueryKey, getGetPatientStatsQueryKey, getGetPatientQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useUpload } from "@workspace/object-storage-web";
+import { Upload, X, ImageIcon, Loader2 } from "lucide-react";
 
 const patientSchema = z.object({
   patientId: z.string().min(1, "Patient ID is required"),
@@ -39,6 +42,126 @@ type PatientFormValues = z.infer<typeof patientSchema>;
 interface PatientFormProps {
   initialData?: any;
   isEdit?: boolean;
+}
+
+function RadiologyUploader({
+  value,
+  onChange,
+}: {
+  value: string | null | undefined;
+  onChange: (val: string) => void;
+}) {
+  const { toast } = useToast();
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+
+  const { uploadFile, isUploading } = useUpload({
+    onSuccess: (response) => {
+      onChange(response.objectPath);
+      toast({ title: "Image uploaded", description: "Radiology image saved to storage." });
+    },
+    onError: (err) => {
+      toast({ title: "Upload failed", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const localUrl = URL.createObjectURL(file);
+    setPreviewUrl(localUrl);
+    await uploadFile(file);
+  };
+
+  const isStoredPath = value?.startsWith("/objects/");
+  const displayImageSrc = previewUrl || (isStoredPath ? `/api/storage${value}` : null);
+  const isExternalLink = value && !isStoredPath && (value.startsWith("http://") || value.startsWith("https://"));
+
+  const handleClear = () => {
+    onChange("");
+    setPreviewUrl(null);
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-3">
+        <label
+          className={`flex items-center gap-2 px-4 py-2 rounded-md border text-sm font-medium cursor-pointer transition-colors
+            ${isUploading
+              ? "opacity-60 cursor-not-allowed bg-muted"
+              : "bg-background hover:bg-muted border-input"
+            }`}
+        >
+          {isUploading ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : (
+            <Upload className="w-4 h-4" />
+          )}
+          {isUploading ? "Uploading..." : "Upload Image File"}
+          <input
+            type="file"
+            accept="image/*,.dcm,.dicom"
+            className="sr-only"
+            disabled={isUploading}
+            onChange={handleFileChange}
+            data-testid="input-radiology-file"
+          />
+        </label>
+
+        {value && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={handleClear}
+            className="text-muted-foreground hover:text-destructive"
+            data-testid="button-clear-radiology"
+          >
+            <X className="w-4 h-4 mr-1" /> Clear
+          </Button>
+        )}
+      </div>
+
+      {displayImageSrc && (
+        <div className="relative border rounded-lg overflow-hidden bg-muted/30 max-w-sm">
+          <img
+            src={displayImageSrc}
+            alt="Radiology image"
+            className="w-full max-h-64 object-contain"
+            data-testid="img-radiology-preview"
+          />
+          {isStoredPath && (
+            <div className="absolute bottom-0 left-0 right-0 bg-black/50 text-white text-xs px-2 py-1 flex items-center gap-1">
+              <ImageIcon className="w-3 h-3" />
+              Stored in database
+            </div>
+          )}
+        </div>
+      )}
+
+      {isExternalLink && !displayImageSrc && (
+        <div className="text-xs text-muted-foreground flex items-center gap-1 border rounded px-3 py-2 bg-muted/30">
+          <ImageIcon className="w-3 h-3" />
+          External link saved: <span className="text-primary truncate max-w-xs">{value}</span>
+        </div>
+      )}
+
+      <div className="relative">
+        <div className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none">
+          <span className="text-xs text-muted-foreground">or paste URL</span>
+        </div>
+        <Input
+          className="pl-24 text-sm"
+          placeholder="https://..."
+          value={isStoredPath ? "" : (value || "")}
+          onChange={(e) => {
+            setPreviewUrl(null);
+            onChange(e.target.value);
+          }}
+          data-testid="input-radiology-url"
+        />
+      </div>
+    </div>
+  );
 }
 
 export function PatientForm({ initialData, isEdit }: PatientFormProps) {
@@ -107,21 +230,21 @@ export function PatientForm({ initialData, isEdit }: PatientFormProps) {
             <FormField control={form.control} name="patientId" render={({ field }) => (
               <FormItem>
                 <FormLabel>Patient ID</FormLabel>
-                <FormControl><Input {...field} value={field.value || ""} /></FormControl>
+                <FormControl><Input {...field} value={field.value || ""} data-testid="input-patient-id" /></FormControl>
                 <FormMessage />
               </FormItem>
             )} />
             <FormField control={form.control} name="patientName" render={({ field }) => (
               <FormItem>
                 <FormLabel>Patient Name</FormLabel>
-                <FormControl><Input {...field} value={field.value || ""} /></FormControl>
+                <FormControl><Input {...field} value={field.value || ""} data-testid="input-patient-name" /></FormControl>
                 <FormMessage />
               </FormItem>
             )} />
             <FormField control={form.control} name="age" render={({ field }) => (
               <FormItem>
                 <FormLabel>Age</FormLabel>
-                <FormControl><Input type="number" {...field} value={field.value || ""} onChange={e => field.onChange(e.target.value ? Number(e.target.value) : null)} /></FormControl>
+                <FormControl><Input type="number" {...field} value={field.value || ""} onChange={e => field.onChange(e.target.value ? Number(e.target.value) : null)} data-testid="input-age" /></FormControl>
                 <FormMessage />
               </FormItem>
             )} />
@@ -130,7 +253,7 @@ export function PatientForm({ initialData, isEdit }: PatientFormProps) {
                 <FormLabel>Sex</FormLabel>
                 <Select onValueChange={field.onChange} defaultValue={field.value || undefined}>
                   <FormControl>
-                    <SelectTrigger><SelectValue placeholder="Select sex" /></SelectTrigger>
+                    <SelectTrigger data-testid="select-sex"><SelectValue placeholder="Select sex" /></SelectTrigger>
                   </FormControl>
                   <SelectContent>
                     <SelectItem value="Male">Male</SelectItem>
@@ -150,21 +273,21 @@ export function PatientForm({ initialData, isEdit }: PatientFormProps) {
             <FormField control={form.control} name="dateOfVisit" render={({ field }) => (
               <FormItem>
                 <FormLabel>Date of Visit</FormLabel>
-                <FormControl><Input type="date" {...field} value={field.value || ""} /></FormControl>
+                <FormControl><Input type="date" {...field} value={field.value || ""} data-testid="input-date-of-visit" /></FormControl>
                 <FormMessage />
               </FormItem>
             )} />
             <FormField control={form.control} name="vitalSigns" render={({ field }) => (
               <FormItem>
                 <FormLabel>Vital Signs</FormLabel>
-                <FormControl><Textarea {...field} value={field.value || ""} /></FormControl>
+                <FormControl><Textarea {...field} value={field.value || ""} data-testid="textarea-vital-signs" /></FormControl>
                 <FormMessage />
               </FormItem>
             )} />
             <FormField control={form.control} name="chiefComplaint" render={({ field }) => (
               <FormItem className="md:col-span-2">
                 <FormLabel>Chief Complaint</FormLabel>
-                <FormControl><Textarea {...field} value={field.value || ""} /></FormControl>
+                <FormControl><Textarea {...field} value={field.value || ""} data-testid="textarea-chief-complaint" /></FormControl>
                 <FormMessage />
               </FormItem>
             )} />
@@ -250,8 +373,13 @@ export function PatientForm({ initialData, isEdit }: PatientFormProps) {
           <div className="grid grid-cols-1 gap-4">
             <FormField control={form.control} name="radiologyImageFilePathOrLink" render={({ field }) => (
               <FormItem>
-                <FormLabel>Radiology Image / Link</FormLabel>
-                <FormControl><Input {...field} value={field.value || ""} /></FormControl>
+                <FormLabel>Radiology Image</FormLabel>
+                <FormControl>
+                  <RadiologyUploader
+                    value={field.value}
+                    onChange={field.onChange}
+                  />
+                </FormControl>
                 <FormMessage />
               </FormItem>
             )} />
@@ -293,8 +421,8 @@ export function PatientForm({ initialData, isEdit }: PatientFormProps) {
         </div>
 
         <div className="flex justify-end gap-4">
-          <Button type="button" variant="outline" onClick={() => setLocation("/patients")}>Cancel</Button>
-          <Button type="submit" disabled={createPatient.isPending || updatePatient.isPending}>
+          <Button type="button" variant="outline" onClick={() => setLocation("/patients")} data-testid="button-cancel">Cancel</Button>
+          <Button type="submit" disabled={createPatient.isPending || updatePatient.isPending} data-testid="button-submit">
             {isEdit ? "Update Record" : "Save Record"}
           </Button>
         </div>

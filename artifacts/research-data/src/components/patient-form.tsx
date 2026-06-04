@@ -12,7 +12,7 @@ import { useLocation } from "wouter";
 import { useCreatePatient, useUpdatePatient, getListPatientsQueryKey, getGetPatientStatsQueryKey, getGetPatientQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useUpload } from "@workspace/object-storage-web";
-import { Upload, X, ImageIcon, Loader2 } from "lucide-react";
+import { Upload, X, ImageIcon, Loader2, Clipboard } from "lucide-react";
 
 const patientSchema = z.object({
   patientId: z.string().min(1, "Patient ID is required"),
@@ -61,6 +61,7 @@ function RadiologyUploader({
 }) {
   const { toast } = useToast();
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [isPasteFocused, setIsPasteFocused] = useState(false);
 
   const { uploadFile, isUploading } = useUpload({
     onSuccess: (response) => {
@@ -72,18 +73,31 @@ function RadiologyUploader({
     },
   });
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const processFile = async (file: File) => {
     const localUrl = URL.createObjectURL(file);
     setPreviewUrl(localUrl);
-
-    const ext = file.name.includes(".") ? file.name.split(".").pop() : "jpg";
+    const rawExt = file.type ? file.type.split("/").pop() : "png";
+    const ext = rawExt === "jpeg" ? "jpg" : (rawExt || "png");
     const id = sanitizeFilename(patientId || "unknown");
     const name = sanitizeFilename(patientName || "patient");
     const renamedFile = new File([file], `${id}_${name}.${ext}`, { type: file.type });
-
     await uploadFile(renamedFile);
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await processFile(file);
+  };
+
+  const handlePaste = async (e: React.ClipboardEvent) => {
+    const items = Array.from(e.clipboardData.items);
+    const imageItem = items.find((item) => item.type.startsWith("image/"));
+    if (!imageItem) return;
+    e.preventDefault();
+    const file = imageItem.getAsFile();
+    if (!file) return;
+    await processFile(file);
   };
 
   const isStoredPath = value?.startsWith("/objects/");
@@ -97,7 +111,7 @@ function RadiologyUploader({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <label
           className={`flex items-center gap-2 px-4 py-2 rounded-md border text-sm font-medium cursor-pointer transition-colors
             ${isUploading
@@ -121,6 +135,25 @@ function RadiologyUploader({
           />
         </label>
 
+        <div
+          tabIndex={0}
+          onPaste={handlePaste}
+          onFocus={() => setIsPasteFocused(true)}
+          onBlur={() => setIsPasteFocused(false)}
+          data-testid="paste-zone"
+          className={`flex items-center gap-2 px-4 py-2 rounded-md border text-sm font-medium cursor-pointer select-none outline-none transition-all
+            ${isUploading
+              ? "opacity-60 cursor-not-allowed bg-muted border-input"
+              : isPasteFocused
+                ? "border-primary bg-primary/5 text-primary ring-2 ring-primary/20"
+                : "border-dashed border-input bg-background hover:border-primary hover:bg-primary/5 hover:text-primary text-muted-foreground"
+            }`}
+          title="Click here then press Ctrl+V / Cmd+V to paste a screenshot"
+        >
+          <Clipboard className="w-4 h-4" />
+          {isPasteFocused ? "Ready — press Ctrl+V / Cmd+V" : "Paste Screenshot"}
+        </div>
+
         {value && (
           <Button
             type="button"
@@ -143,7 +176,7 @@ function RadiologyUploader({
             className="w-full max-h-64 object-contain"
             data-testid="img-radiology-preview"
           />
-          {isStoredPath && (
+          {isStoredPath && !previewUrl && (
             <div className="absolute bottom-0 left-0 right-0 bg-black/50 text-white text-xs px-2 py-1 flex items-center gap-1">
               <ImageIcon className="w-3 h-3" />
               Stored in database

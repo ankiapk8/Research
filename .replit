@@ -33,3 +33,4 @@ defaultBucketID = "replit-objstore-f8855e59-f1d1-485c-bad6-bf67bef8845b"
 [userenv.shared]
 APP_USERNAME = "khaled"
 APP_PASSWORD_HASH = "$2b$12$n6O3qHlkFHb6t2XLhKmmbeprPYqiFwVbd3PoqB3G6hC1G8uTiLy2S"
+APP_USERS = "[{\"username\":\"khaled\",\"hash\":\"$2b$12$n6O3qHlkFHb6t2XLhKmmbeprPYqiFwVbd3PoqB3G6hC1G8uTiLy2S\"},{\"username\":\"baker\",\"hash\":\"$2b$12$wplVyVmntrfKv5llcdAJXu8YTgm.vkGpYBOdc5n4IdEoAjUM7wsdS\"}]"

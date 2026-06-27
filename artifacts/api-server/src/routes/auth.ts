@@ -3,8 +3,23 @@ import bcrypt from "bcryptjs";
 
 const router: IRouter = Router();
 
-const APP_USERNAME = process.env.APP_USERNAME ?? "";
-const APP_PASSWORD_HASH = process.env.APP_PASSWORD_HASH ?? "";
+type AppUser = { username: string; hash: string };
+
+function loadUsers(): AppUser[] {
+  // Prefer APP_USERS (JSON array) for multi-user support.
+  // Fall back to legacy single-user APP_USERNAME / APP_PASSWORD_HASH env vars.
+  if (process.env.APP_USERS) {
+    try {
+      return JSON.parse(process.env.APP_USERS) as AppUser[];
+    } catch {
+      // fall through to legacy
+    }
+  }
+  const username = process.env.APP_USERNAME;
+  const hash = process.env.APP_PASSWORD_HASH;
+  if (username && hash) return [{ username, hash }];
+  return [];
+}
 
 router.post("/auth/login", async (req: Request, res: Response) => {
   const { username, password } = req.body as { username?: string; password?: string };
@@ -14,12 +29,11 @@ router.post("/auth/login", async (req: Request, res: Response) => {
     return;
   }
 
-  const usernameMatch = username === APP_USERNAME;
-  const passwordMatch = APP_PASSWORD_HASH
-    ? await bcrypt.compare(password, APP_PASSWORD_HASH)
-    : false;
+  const users = loadUsers();
+  const user = users.find((u) => u.username === username);
+  const valid = user ? await bcrypt.compare(password, user.hash) : false;
 
-  if (!usernameMatch || !passwordMatch) {
+  if (!valid) {
     res.status(401).json({ error: "Invalid credentials." });
     return;
   }

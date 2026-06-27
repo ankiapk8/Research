@@ -176,9 +176,15 @@ router.patch("/patients/:id", async (req, res): Promise<void> => {
     return;
   }
 
+  // Strip null values that Drizzle can't accept for non-nullable columns
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const updateData: Record<string, any> = Object.fromEntries(
+    Object.entries(parsed.data).filter(([, v]) => v !== null)
+  );
+
   const [patient] = await db
     .update(patientsTable)
-    .set(parsed.data)
+    .set(updateData)
     .where(eq(patientsTable.id, params.data.id))
     .returning();
 

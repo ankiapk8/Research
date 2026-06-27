@@ -1,6 +1,8 @@
 import { Link, useLocation } from "wouter";
-import { Activity, LayoutDashboard, Users, UserPlus } from "lucide-react";
+import { Activity, LayoutDashboard, Users, UserPlus, LogOut } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/hooks/use-auth";
+import { Button } from "@/components/ui/button";
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -8,6 +10,7 @@ interface LayoutProps {
 
 export function Layout({ children }: LayoutProps) {
   const [location] = useLocation();
+  const { username, logout } = useAuth();
 
   const navigation = [
     { name: "Dashboard", href: "/", icon: LayoutDashboard },
@@ -43,6 +46,22 @@ export function Layout({ children }: LayoutProps) {
             );
           })}
         </nav>
+
+        {/* User / Logout */}
+        <div className="px-4 py-4 border-t border-border">
+          <div className="flex items-center justify-between">
+            <span className="text-sm text-muted-foreground truncate">{username}</span>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-muted-foreground hover:text-destructive"
+              onClick={() => logout()}
+              title="Sign out"
+            >
+              <LogOut className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
       </div>
 
       {/* Main Content */}

@@ -1,13 +1,14 @@
-import { useListPatients, useCreatePatient, getListPatientsQueryKey } from "@workspace/api-client-react";
+import { useListPatients, useCreatePatient, useDeletePatient, getListPatientsQueryKey, getGetPatientStatsQueryKey } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
 import { Link } from "wouter";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { useState, useMemo, useRef } from "react";
 import { format } from "date-fns";
-import { Search, Plus, ImageOff, FileSpreadsheet, Loader2, Download, Upload } from "lucide-react";
+import { Search, Plus, ImageOff, FileSpreadsheet, Loader2, Download, Upload, Trash2 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { exportToExcel } from "@/lib/export-utils";
 import { useToast } from "@/hooks/use-toast";
@@ -40,9 +41,21 @@ export default function Patients() {
   const createPatient = useCreatePatient();
   const importInputRef = useRef<HTMLInputElement>(null);
 
+  const deletePatient = useDeletePatient();
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [isExporting, setIsExporting] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
+
+  async function handleDelete(id: number) {
+    try {
+      await deletePatient.mutateAsync({ id });
+      queryClient.invalidateQueries({ queryKey: getListPatientsQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getGetPatientStatsQueryKey() });
+      toast({ title: "Deleted", description: "Patient record removed." });
+    } catch {
+      toast({ title: "Error", description: "Failed to delete record.", variant: "destructive" });
+    }
+  }
 
   const patients = useMemo(() => data?.patients ?? [], [data]);
   const allIds = useMemo(() => patients.map((p) => p.id), [patients]);
@@ -229,7 +242,7 @@ export default function Patients() {
                 <TableHead>Collection Name</TableHead>
                 <TableHead>Collection Date</TableHead>
                 <TableHead>Provisional Diagnosis</TableHead>
-                <TableHead className="w-20">Actions</TableHead>
+                <TableHead className="w-28">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -290,9 +303,35 @@ export default function Patients() {
                         {patient.provisionalDiagnosis ?? "-"}
                       </TableCell>
                       <TableCell>
-                        <Link href={`/patients/${patient.id}/edit`}>
-                          <Button variant="ghost" size="sm" className="text-xs h-7 px-2">Edit</Button>
-                        </Link>
+                        <div className="flex items-center gap-1">
+                          <Link href={`/patients/${patient.id}/edit`}>
+                            <Button variant="ghost" size="sm" className="text-xs h-7 px-2">Edit</Button>
+                          </Link>
+                          <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                              <Button variant="ghost" size="sm" className="text-xs h-7 px-2 text-destructive hover:text-destructive hover:bg-destructive/10">
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </Button>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                              <AlertDialogHeader>
+                                <AlertDialogTitle>Delete patient record?</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                  This will permanently delete <strong>{patient.patientName}</strong> ({patient.patientId}). This action cannot be undone.
+                                </AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <AlertDialogFooter>
+                                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                <AlertDialogAction
+                                  onClick={() => handleDelete(patient.id)}
+                                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                                >
+                                  Delete
+                                </AlertDialogAction>
+                              </AlertDialogFooter>
+                            </AlertDialogContent>
+                          </AlertDialog>
+                        </div>
                       </TableCell>
                     </TableRow>
                   );

@@ -30,6 +30,8 @@ export const ListPatientsResponse = zod.object({
   patients: zod.array(
     zod.object({
       id: zod.number(),
+      collectionName: zod.string().nullish(),
+      collectionDate: zod.string().nullish(),
       patientId: zod.string(),
       patientName: zod.string(),
       age: zod.number().nullish(),
@@ -61,6 +63,8 @@ export const ListPatientsResponse = zod.object({
  * @summary Create a patient record
  */
 export const CreatePatientBody = zod.object({
+  collectionName: zod.string().nullish(),
+  collectionDate: zod.string().nullish(),
   patientId: zod.string(),
   patientName: zod.string(),
   age: zod.number().nullish(),
@@ -115,6 +119,8 @@ export const GetPatientParams = zod.object({
 
 export const GetPatientResponse = zod.object({
   id: zod.number(),
+  collectionName: zod.string().nullish(),
+  collectionDate: zod.string().nullish(),
   patientId: zod.string(),
   patientName: zod.string(),
   age: zod.number().nullish(),
@@ -147,6 +153,8 @@ export const UpdatePatientParams = zod.object({
 });
 
 export const UpdatePatientBody = zod.object({
+  collectionName: zod.string().nullish(),
+  collectionDate: zod.string().nullish(),
   patientId: zod.string().nullish(),
   patientName: zod.string().nullish(),
   age: zod.number().nullish(),
@@ -171,6 +179,8 @@ export const UpdatePatientBody = zod.object({
 
 export const UpdatePatientResponse = zod.object({
   id: zod.number(),
+  collectionName: zod.string().nullish(),
+  collectionDate: zod.string().nullish(),
   patientId: zod.string(),
   patientName: zod.string(),
   age: zod.number().nullish(),

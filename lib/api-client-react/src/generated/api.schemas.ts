@@ -15,6 +15,10 @@ export interface ErrorResponse {
 
 export interface Patient {
   id: number;
+  /** @nullable */
+  collectionName?: string | null;
+  /** @nullable */
+  collectionDate?: string | null;
   patientId: string;
   patientName: string;
   /** @nullable */
@@ -58,6 +62,10 @@ export interface Patient {
 }
 
 export interface CreatePatientBody {
+  /** @nullable */
+  collectionName?: string | null;
+  /** @nullable */
+  collectionDate?: string | null;
   patientId: string;
   patientName: string;
   /** @nullable */
@@ -99,6 +107,10 @@ export interface CreatePatientBody {
 }
 
 export interface UpdatePatientBody {
+  /** @nullable */
+  collectionName?: string | null;
+  /** @nullable */
+  collectionDate?: string | null;
   /** @nullable */
   patientId?: string | null;
   /** @nullable */

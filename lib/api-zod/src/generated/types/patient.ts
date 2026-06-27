@@ -8,6 +8,10 @@
 
 export interface Patient {
   id: number;
+  /** @nullable */
+  collectionName?: string | null;
+  /** @nullable */
+  collectionDate?: string | null;
   patientId: string;
   patientName: string;
   /** @nullable */

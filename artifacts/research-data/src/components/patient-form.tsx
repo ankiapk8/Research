@@ -14,7 +14,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useUpload } from "@workspace/object-storage-web";
 import { Upload, X, ImageIcon, Loader2, Clipboard } from "lucide-react";
 
+const todayISO = () => new Date().toISOString().split("T")[0];
+
 const patientSchema = z.object({
+  collectionName: z.string().nullable().optional(),
+  collectionDate: z.string().nullable().optional(),
   patientId: z.string().min(1, "Patient ID is required"),
   patientName: z.string().min(1, "Patient Name is required"),
   age: z.coerce.number().nullable().optional(),
@@ -219,6 +223,8 @@ export function PatientForm({ initialData, isEdit }: PatientFormProps) {
   const updatePatient = useUpdatePatient();
 
   const defaultValues: Partial<PatientFormValues> = {
+    collectionName: initialData?.collectionName || "",
+    collectionDate: initialData?.collectionDate || todayISO(),
     patientId: initialData?.patientId || "",
     patientName: initialData?.patientName || "",
     age: initialData?.age || null,
@@ -273,7 +279,27 @@ export function PatientForm({ initialData, isEdit }: PatientFormProps) {
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
-        
+
+        <div className="bg-teal-50 border border-teal-200 rounded-lg p-6 space-y-4">
+          <h2 className="text-xl font-semibold border-b border-teal-200 pb-2 mb-4 text-teal-800">Collection Info</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <FormField control={form.control} name="collectionName" render={({ field }) => (
+              <FormItem>
+                <FormLabel>Collection Name</FormLabel>
+                <FormControl><Input {...field} value={field.value || ""} placeholder="e.g. Trauma Study 2026" /></FormControl>
+                <FormMessage />
+              </FormItem>
+            )} />
+            <FormField control={form.control} name="collectionDate" render={({ field }) => (
+              <FormItem>
+                <FormLabel>Date of Collection</FormLabel>
+                <FormControl><Input type="date" {...field} value={field.value || ""} /></FormControl>
+                <FormMessage />
+              </FormItem>
+            )} />
+          </div>
+        </div>
+
         <div className="bg-card border rounded-lg p-6 space-y-4">
           <h2 className="text-xl font-semibold border-b pb-2 mb-4">Patient Information</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">

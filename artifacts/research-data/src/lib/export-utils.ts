@@ -3,6 +3,8 @@ import { format } from "date-fns";
 
 export type ExportPatient = {
   id: number;
+  collectionName?: string | null;
+  collectionDate?: string | null;
   patientId?: string | null;
   patientName?: string | null;
   age?: number | null;
@@ -80,6 +82,8 @@ export async function exportToExcel(
   });
 
   ws.columns = [
+    { header: "Collection Name",             key: "collectionName",     width: 22 },
+    { header: "Date of Collection",          key: "collectionDate",     width: 18 },
     { header: "Patient ID",                  key: "patientId",          width: 14 },
     { header: "Patient Name",                key: "patientName",        width: 20 },
     { header: "Age",                         key: "age",                width: 7  },
@@ -112,13 +116,15 @@ export async function exportToExcel(
   });
 
   const IMG_H = 90;
-  const IMG_COL = 19;
+  const IMG_COL = 21; // 0-indexed: 2 new cols pushed radiology to col 21
 
   for (let i = 0; i < patients.length; i++) {
     const p = patients[i]!;
     const rowIdx = i + 2;
 
     const row = ws.addRow({
+      collectionName:   p.collectionName ?? "",
+      collectionDate:   fmtDate(p.collectionDate),
       patientId:        p.patientId ?? "",
       patientName:      p.patientName ?? "",
       age:              p.age ?? "",

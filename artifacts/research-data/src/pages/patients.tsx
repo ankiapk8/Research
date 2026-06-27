@@ -1,16 +1,17 @@
-import { useListPatients } from "@workspace/api-client-react";
+import { useListPatients, useCreatePatient, getListPatientsQueryKey } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
 import { Link } from "wouter";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import { format } from "date-fns";
-import { Search, Plus, ImageOff, FileSpreadsheet, Loader2 } from "lucide-react";
+import { Search, Plus, ImageOff, FileSpreadsheet, Loader2, Download, Upload } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { exportToExcel } from "@/lib/export-utils";
 import { useToast } from "@/hooks/use-toast";
+import { useQueryClient } from "@tanstack/react-query";
 
 function RadiologyThumb({ value }: { value: string | null | undefined }) {
   const isStoredPath = value?.startsWith("/objects/");
@@ -35,56 +36,100 @@ export default function Patients() {
   const [search, setSearch] = useState("");
   const { data, isLoading } = useListPatients({ search });
   const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const createPatient = useCreatePatient();
+  const importInputRef = useRef<HTMLInputElement>(null);
 
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [isExporting, setIsExporting] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
 
   const patients = useMemo(() => data?.patients ?? [], [data]);
-
   const allIds = useMemo(() => patients.map((p) => p.id), [patients]);
   const allSelected = allIds.length > 0 && allIds.every((id) => selectedIds.has(id));
   const someSelected = allIds.some((id) => selectedIds.has(id));
 
   function toggleAll() {
-    if (allSelected) {
-      setSelectedIds(new Set());
-    } else {
-      setSelectedIds(new Set(allIds));
-    }
+    setSelectedIds(allSelected ? new Set() : new Set(allIds));
   }
 
   function toggleOne(id: number) {
     setSelectedIds((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      next.has(id) ? next.delete(id) : next.add(id);
       return next;
     });
   }
 
   const selectedCount = selectedIds.size;
-  const exportLabel = selectedCount > 0
-    ? `Export ${selectedCount} selected`
-    : `Export all (${patients.length})`;
+  const exportTarget = selectedCount > 0 ? patients.filter((p) => selectedIds.has(p.id)) : patients;
 
-  async function handleExport() {
-    const toExport = selectedCount > 0
-      ? patients.filter((p) => selectedIds.has(p.id))
-      : patients;
-
-    if (toExport.length === 0) {
-      toast({ title: "Nothing to export", description: "No patient records found.", variant: "destructive" });
+  async function handleExcelExport() {
+    if (exportTarget.length === 0) {
+      toast({ title: "Nothing to export", variant: "destructive" });
       return;
     }
-
     setIsExporting(true);
     try {
-      await exportToExcel(toExport, "patients");
-      toast({ title: "Export complete", description: `${toExport.length} record(s) exported to Excel.` });
+      await exportToExcel(exportTarget, "patients");
+      toast({ title: "Export complete", description: `${exportTarget.length} record(s) exported.` });
     } catch (err) {
       toast({ title: "Export failed", description: (err as Error).message, variant: "destructive" });
     } finally {
       setIsExporting(false);
+    }
+  }
+
+  function handleJsonExport() {
+    if (exportTarget.length === 0) {
+      toast({ title: "Nothing to export", variant: "destructive" });
+      return;
+    }
+    const clean = exportTarget.map(({ id: _id, createdAt: _c, updatedAt: _u, ...rest }) => rest);
+    const blob = new Blob([JSON.stringify(clean, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `patients_${format(new Date(), "yyyy-MM-dd")}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast({ title: "JSON exported", description: `${exportTarget.length} record(s) saved.` });
+  }
+
+  async function handleJsonImport(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = "";
+
+    setIsImporting(true);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const records: any[] = Array.isArray(parsed) ? parsed : [parsed];
+
+      let imported = 0;
+      let failed = 0;
+      for (const rec of records) {
+        try {
+          await createPatient.mutateAsync({ data: rec });
+          imported++;
+        } catch {
+          failed++;
+        }
+      }
+
+      queryClient.invalidateQueries({ queryKey: getListPatientsQueryKey() });
+      toast({
+        title: "Import complete",
+        description: `${imported} imported${failed ? `, ${failed} failed` : ""}.`,
+        variant: failed > 0 ? "destructive" : "default",
+      });
+    } catch (err) {
+      toast({ title: "Import failed", description: "Invalid JSON file.", variant: "destructive" });
+    } finally {
+      setIsImporting(false);
     }
   }
 
@@ -96,19 +141,45 @@ export default function Patients() {
             <h1 className="text-3xl font-bold tracking-tight">Patient Directory</h1>
             <p className="text-muted-foreground mt-1">Manage and search clinical research records.</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <Button
               variant="outline"
-              onClick={handleExport}
+              onClick={handleExcelExport}
               disabled={isExporting || isLoading || patients.length === 0}
             >
-              {isExporting ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              ) : (
-                <FileSpreadsheet className="mr-2 h-4 w-4 text-emerald-600" />
-              )}
-              {isExporting ? "Exporting…" : exportLabel}
+              {isExporting
+                ? <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                : <FileSpreadsheet className="mr-2 h-4 w-4 text-emerald-600" />}
+              {isExporting ? "Exporting…" : selectedCount > 0 ? `Excel (${selectedCount})` : `Excel (${patients.length})`}
             </Button>
+
+            <Button
+              variant="outline"
+              onClick={handleJsonExport}
+              disabled={isLoading || patients.length === 0}
+            >
+              <Download className="mr-2 h-4 w-4 text-blue-600" />
+              {selectedCount > 0 ? `JSON (${selectedCount})` : `JSON (${patients.length})`}
+            </Button>
+
+            <Button
+              variant="outline"
+              onClick={() => importInputRef.current?.click()}
+              disabled={isImporting}
+            >
+              {isImporting
+                ? <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                : <Upload className="mr-2 h-4 w-4 text-orange-600" />}
+              {isImporting ? "Importing…" : "Import JSON"}
+            </Button>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept=".json,application/json"
+              className="sr-only"
+              onChange={handleJsonImport}
+            />
+
             <Link href="/patients/new">
               <Button>
                 <Plus className="mr-2 h-4 w-4" />
@@ -119,7 +190,7 @@ export default function Patients() {
         </div>
 
         <div className="flex items-center gap-3 flex-wrap">
-          <div className="flex items-center max-w-sm space-x-2 flex-1">
+          <div className="flex items-center space-x-2 flex-1 max-w-sm">
             <Search className="w-4 h-4 text-muted-foreground shrink-0" />
             <Input
               placeholder="Search by ID or Name..."
@@ -130,17 +201,14 @@ export default function Patients() {
           {selectedCount > 0 && (
             <span className="text-sm text-muted-foreground">
               {selectedCount} of {patients.length} selected
-              <button
-                className="ml-2 text-primary underline text-sm"
-                onClick={() => setSelectedIds(new Set())}
-              >
+              <button className="ml-2 text-primary underline text-sm" onClick={() => setSelectedIds(new Set())}>
                 Clear
               </button>
             </span>
           )}
         </div>
 
-        <div className="rounded-md border">
+        <div className="rounded-md border overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
@@ -158,6 +226,8 @@ export default function Patients() {
                 <TableHead>Age</TableHead>
                 <TableHead>Sex</TableHead>
                 <TableHead>Date of Visit</TableHead>
+                <TableHead>Collection Name</TableHead>
+                <TableHead>Collection Date</TableHead>
                 <TableHead>Provisional Diagnosis</TableHead>
                 <TableHead className="w-20">Actions</TableHead>
               </TableRow>
@@ -166,20 +236,14 @@ export default function Patients() {
               {isLoading ? (
                 [...Array(5)].map((_, i) => (
                   <TableRow key={i}>
-                    <TableCell><Skeleton className="h-4 w-4" /></TableCell>
-                    <TableCell><Skeleton className="w-12 h-12 rounded" /></TableCell>
-                    <TableCell><Skeleton className="h-4 w-20" /></TableCell>
-                    <TableCell><Skeleton className="h-4 w-32" /></TableCell>
-                    <TableCell><Skeleton className="h-4 w-8" /></TableCell>
-                    <TableCell><Skeleton className="h-4 w-12" /></TableCell>
-                    <TableCell><Skeleton className="h-4 w-24" /></TableCell>
-                    <TableCell><Skeleton className="h-4 w-40" /></TableCell>
-                    <TableCell><Skeleton className="h-4 w-16" /></TableCell>
+                    {[...Array(11)].map((__, j) => (
+                      <TableCell key={j}><Skeleton className="h-4 w-full" /></TableCell>
+                    ))}
                   </TableRow>
                 ))
               ) : patients.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={9} className="text-center h-24 text-muted-foreground">
+                  <TableCell colSpan={11} className="text-center h-24 text-muted-foreground">
                     No patients found.
                   </TableCell>
                 </TableRow>
@@ -214,14 +278,20 @@ export default function Patients() {
                       <TableCell>
                         {patient.dateOfVisit ? format(new Date(patient.dateOfVisit), "MMM d, yyyy") : "-"}
                       </TableCell>
-                      <TableCell className="max-w-[200px] truncate">
+                      <TableCell className="text-sm text-muted-foreground">
+                        {(patient as any).collectionName || "-"}
+                      </TableCell>
+                      <TableCell className="text-sm text-muted-foreground">
+                        {(patient as any).collectionDate
+                          ? format(new Date((patient as any).collectionDate), "MMM d, yyyy")
+                          : "-"}
+                      </TableCell>
+                      <TableCell className="max-w-[180px] truncate">
                         {patient.provisionalDiagnosis ?? "-"}
                       </TableCell>
                       <TableCell>
                         <Link href={`/patients/${patient.id}/edit`}>
-                          <Button variant="ghost" size="sm" className="text-xs h-7 px-2">
-                            Edit
-                          </Button>
+                          <Button variant="ghost" size="sm" className="text-xs h-7 px-2">Edit</Button>
                         </Link>
                       </TableCell>
                     </TableRow>

@@ -8,6 +8,10 @@
 
 export interface UpdatePatientBody {
   /** @nullable */
+  collectionName?: string | null;
+  /** @nullable */
+  collectionDate?: string | null;
+  /** @nullable */
   patientId?: string | null;
   /** @nullable */
   patientName?: string | null;

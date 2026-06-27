@@ -4,6 +4,8 @@ import { z } from "zod/v4";
 
 export const patientsTable = pgTable("patients", {
   id: serial("id").primaryKey(),
+  collectionName: text("collection_name"),
+  collectionDate: text("collection_date"),
   patientId: text("patient_id").notNull(),
   patientName: text("patient_name").notNull(),
   age: integer("age"),

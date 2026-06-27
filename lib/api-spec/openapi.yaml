@@ -285,6 +285,10 @@ components:
       properties:
         id:
           type: integer
+        collectionName:
+          type: ["string", "null"]
+        collectionDate:
+          type: ["string", "null"]
         patientId:
           type: string
         patientName:
@@ -339,6 +343,10 @@ components:
     CreatePatientBody:
       type: object
       properties:
+        collectionName:
+          type: ["string", "null"]
+        collectionDate:
+          type: ["string", "null"]
         patientId:
           type: string
         patientName:
@@ -386,6 +394,10 @@ components:
     UpdatePatientBody:
       type: object
       properties:
+        collectionName:
+          type: ["string", "null"]
+        collectionDate:
+          type: ["string", "null"]
         patientId:
           type: ["string", "null"]
         patientName:

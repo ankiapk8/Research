@@ -11,6 +11,8 @@ export interface CreatePatientBody {
   collectionName?: string | null;
   /** @nullable */
   collectionDate?: string | null;
+  /** @nullable */
+  collectionType?: string | null;
   patientId: string;
   patientName: string;
   /** @nullable */

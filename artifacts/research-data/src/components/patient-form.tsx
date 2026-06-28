@@ -19,6 +19,7 @@ const todayISO = () => new Date().toISOString().split("T")[0];
 const patientSchema = z.object({
   collectionName: z.string().nullable().optional(),
   collectionDate: z.string().nullable().optional(),
+  collectionType: z.enum(["Normal", "Abnormal", "Suspicious"]).nullable().optional(),
   patientId: z.string().min(1, "Patient ID is required"),
   patientName: z.string().min(1, "Patient Name is required"),
   age: z.coerce.number().nullable().optional(),
@@ -225,6 +226,7 @@ export function PatientForm({ initialData, isEdit }: PatientFormProps) {
   const defaultValues: Partial<PatientFormValues> = {
     collectionName: initialData?.collectionName || "",
     collectionDate: initialData?.collectionDate || todayISO(),
+    collectionType: initialData?.collectionType || null,
     patientId: initialData?.patientId || "",
     patientName: initialData?.patientName || "",
     age: initialData?.age || null,
@@ -283,7 +285,7 @@ export function PatientForm({ initialData, isEdit }: PatientFormProps) {
 
         <div className="bg-teal-50 border border-teal-200 rounded-lg p-6 space-y-4">
           <h2 className="text-xl font-semibold border-b border-teal-200 pb-2 mb-4 text-teal-800">Collection Info</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <FormField control={form.control} name="collectionName" render={({ field }) => (
               <FormItem>
                 <FormLabel>Collection Name</FormLabel>
@@ -295,6 +297,24 @@ export function PatientForm({ initialData, isEdit }: PatientFormProps) {
               <FormItem>
                 <FormLabel>Date of Collection</FormLabel>
                 <FormControl><Input type="date" {...field} value={field.value || ""} /></FormControl>
+                <FormMessage />
+              </FormItem>
+            )} />
+            <FormField control={form.control} name="collectionType" render={({ field }) => (
+              <FormItem>
+                <FormLabel>Type</FormLabel>
+                <Select onValueChange={field.onChange} value={field.value ?? undefined}>
+                  <FormControl>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select type" />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    <SelectItem value="Normal">Normal</SelectItem>
+                    <SelectItem value="Abnormal">Abnormal</SelectItem>
+                    <SelectItem value="Suspicious">Suspicious</SelectItem>
+                  </SelectContent>
+                </Select>
                 <FormMessage />
               </FormItem>
             )} />

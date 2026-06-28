@@ -19,6 +19,8 @@ export interface Patient {
   collectionName?: string | null;
   /** @nullable */
   collectionDate?: string | null;
+  /** @nullable */
+  collectionType?: string | null;
   patientId: string;
   patientName: string;
   /** @nullable */
@@ -68,6 +70,8 @@ export interface CreatePatientBody {
   collectionName?: string | null;
   /** @nullable */
   collectionDate?: string | null;
+  /** @nullable */
+  collectionType?: string | null;
   patientId: string;
   patientName: string;
   /** @nullable */
@@ -115,6 +119,8 @@ export interface UpdatePatientBody {
   collectionName?: string | null;
   /** @nullable */
   collectionDate?: string | null;
+  /** @nullable */
+  collectionType?: string | null;
   /** @nullable */
   patientId?: string | null;
   /** @nullable */

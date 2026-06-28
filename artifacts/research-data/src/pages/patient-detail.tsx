@@ -152,9 +152,25 @@ export default function PatientDetail() {
             {(patient as any).collectionName || (patient as any).collectionDate ? (
               <div className="bg-teal-50 border border-teal-200 rounded-lg p-6">
                 <h2 className="text-lg font-semibold border-b border-teal-200 pb-2 mb-4 text-teal-800">Collection Info</h2>
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-3 gap-4">
                   <Field label="Collection Name" value={(patient as any).collectionName} />
                   <Field label="Date of Collection" value={(patient as any).collectionDate ? format(new Date((patient as any).collectionDate), "MMM d, yyyy") : null} />
+                  {(patient as any).collectionType && (
+                    <div className="mb-4">
+                      <div className="text-sm font-medium text-muted-foreground">Type</div>
+                      <div className="mt-1">
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                          (patient as any).collectionType === "Normal"
+                            ? "bg-green-100 text-green-800"
+                            : (patient as any).collectionType === "Abnormal"
+                            ? "bg-red-100 text-red-800"
+                            : "bg-yellow-100 text-yellow-800"
+                        }`}>
+                          {(patient as any).collectionType}
+                        </span>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             ) : null}

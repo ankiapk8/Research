@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { useState } from "react";
+import { useState, useCallback } from "react";
 import * as z from "zod";
 import { Button } from "@/components/ui/button";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -12,7 +12,7 @@ import { useLocation } from "wouter";
 import { useCreatePatient, useUpdatePatient, getListPatientsQueryKey, getGetPatientStatsQueryKey, getGetPatientQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useUpload } from "@workspace/object-storage-web";
-import { Upload, X, ImageIcon, Loader2, Clipboard } from "lucide-react";
+import { Upload, X, ImageIcon, Loader2, Clipboard, Plus } from "lucide-react";
 
 const todayISO = () => new Date().toISOString().split("T")[0];
 
@@ -34,6 +34,7 @@ const patientSchema = z.object({
   riskFactors: z.string().nullable().optional(),
   provisionalDiagnosis: z.string().nullable().optional(),
   radiologyImageFilePathOrLink: z.string().nullable().optional(),
+  radiologyImages: z.string().nullable().optional(), // JSON array of paths
   emergencyReport: z.string().nullable().optional(),
   aiPredictionOutput: z.string().nullable().optional(),
   finalConfirmedDiagnosisAr: z.string().nullable().optional(),
@@ -52,7 +53,12 @@ function sanitizeFilename(name: string): string {
   return name.trim().replace(/[^a-zA-Z0-9_\-\.]/g, "_").replace(/_+/g, "_");
 }
 
-function RadiologyUploader({
+function parsePaths(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  try { return JSON.parse(raw) as string[]; } catch { return raw ? [raw] : []; }
+}
+
+function MultiRadiologyUploader({
   value,
   onChange,
   patientId,
@@ -64,79 +70,83 @@ function RadiologyUploader({
   patientName?: string;
 }) {
   const { toast } = useToast();
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [isPasteFocused, setIsPasteFocused] = useState(false);
+  const [uploadingCount, setUploadingCount] = useState(0);
 
-  const { uploadFile, isUploading } = useUpload({
-    onSuccess: (response) => {
-      onChange(response.objectPath);
-      toast({ title: "Image uploaded", description: "Radiology image saved to storage." });
-    },
+  const paths = parsePaths(value);
+  const isUploading = uploadingCount > 0;
+
+  const { uploadFile } = useUpload({
+    onSuccess: () => {},
     onError: (err) => {
       toast({ title: "Upload failed", description: err.message, variant: "destructive" });
     },
   });
 
-  const processFile = async (file: File) => {
-    const localUrl = URL.createObjectURL(file);
-    setPreviewUrl(localUrl);
+  const uploadOne = useCallback(async (file: File): Promise<string | null> => {
     const rawExt = file.type ? file.type.split("/").pop() : "png";
     const ext = rawExt === "jpeg" ? "jpg" : (rawExt || "png");
     const id = sanitizeFilename(patientId || "unknown");
-    const name = sanitizeFilename(patientName || "patient");
-    const renamedFile = new File([file], `${id}_${name}.${ext}`, { type: file.type });
-    await uploadFile(renamedFile);
+    const nm = sanitizeFilename(patientName || "patient");
+    const ts = Date.now();
+    const renamedFile = new File([file], `${id}_${nm}_${ts}.${ext}`, { type: file.type });
+    return new Promise((resolve) => {
+      uploadFile(renamedFile)
+        .then((resp: any) => resolve(resp?.objectPath ?? null))
+        .catch(() => resolve(null));
+    });
+  }, [uploadFile, patientId, patientName]);
+
+  const addPaths = useCallback((newPaths: string[]) => {
+    const next = [...paths, ...newPaths.filter(Boolean)];
+    onChange(JSON.stringify(next));
+  }, [paths, onChange]);
+
+  const removeAt = (idx: number) => {
+    const next = paths.filter((_, i) => i !== idx);
+    onChange(JSON.stringify(next));
+  };
+
+  const handleFiles = async (files: File[]) => {
+    if (!files.length) return;
+    setUploadingCount((c) => c + files.length);
+    const uploaded: string[] = [];
+    for (const file of files) {
+      const path = await uploadOne(file);
+      if (path) uploaded.push(path);
+    }
+    setUploadingCount((c) => c - files.length);
+    if (uploaded.length) {
+      addPaths(uploaded);
+      toast({ title: `${uploaded.length} image(s) uploaded` });
+    }
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    await processFile(file);
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    await handleFiles(files);
   };
 
   const handlePaste = async (e: React.ClipboardEvent) => {
     const items = Array.from(e.clipboardData.items);
-    const imageItem = items.find((item) => item.type.startsWith("image/"));
-    if (!imageItem) return;
+    const imageItems = items.filter((item) => item.type.startsWith("image/"));
+    if (!imageItems.length) return;
     e.preventDefault();
-    const file = imageItem.getAsFile();
-    if (!file) return;
-    await processFile(file);
-  };
-
-  const isStoredPath = value?.startsWith("/objects/");
-  const displayImageSrc = previewUrl || (isStoredPath ? `/api/storage${value}` : null);
-  const isExternalLink = value && !isStoredPath && (value.startsWith("http://") || value.startsWith("https://"));
-
-  const handleClear = () => {
-    onChange("");
-    setPreviewUrl(null);
+    const files = imageItems.map((i) => i.getAsFile()).filter(Boolean) as File[];
+    await handleFiles(files);
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
+      {/* Upload controls */}
       <div className="flex flex-wrap items-center gap-3">
-        <label
-          className={`flex items-center gap-2 px-4 py-2 rounded-md border text-sm font-medium cursor-pointer transition-colors
-            ${isUploading
-              ? "opacity-60 cursor-not-allowed bg-muted"
-              : "bg-background hover:bg-muted border-input"
-            }`}
-        >
-          {isUploading ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
-          ) : (
-            <Upload className="w-4 h-4" />
-          )}
-          {isUploading ? "Uploading..." : "Upload Image File"}
-          <input
-            type="file"
-            accept="image/*,.dcm,.dicom"
-            className="sr-only"
-            disabled={isUploading}
-            onChange={handleFileChange}
-            data-testid="input-radiology-file"
-          />
+        <label className={`flex items-center gap-2 px-4 py-2 rounded-md border text-sm font-medium cursor-pointer transition-colors
+          ${isUploading ? "opacity-60 cursor-not-allowed bg-muted" : "bg-background hover:bg-muted border-input"}`}>
+          {isUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+          {isUploading ? `Uploading ${uploadingCount}…` : "Upload Images"}
+          <input type="file" accept="image/*,.dcm,.dicom" multiple className="sr-only"
+            disabled={isUploading} onChange={handleFileChange} data-testid="input-radiology-file" />
         </label>
 
         <div
@@ -146,71 +156,61 @@ function RadiologyUploader({
           onBlur={() => setIsPasteFocused(false)}
           data-testid="paste-zone"
           className={`flex items-center gap-2 px-4 py-2 rounded-md border text-sm font-medium cursor-pointer select-none outline-none transition-all
-            ${isUploading
-              ? "opacity-60 cursor-not-allowed bg-muted border-input"
-              : isPasteFocused
-                ? "border-primary bg-primary/5 text-primary ring-2 ring-primary/20"
-                : "border-dashed border-input bg-background hover:border-primary hover:bg-primary/5 hover:text-primary text-muted-foreground"
-            }`}
+            ${isUploading ? "opacity-60 cursor-not-allowed bg-muted border-input"
+              : isPasteFocused ? "border-primary bg-primary/5 text-primary ring-2 ring-primary/20"
+              : "border-dashed border-input bg-background hover:border-primary hover:bg-primary/5 hover:text-primary text-muted-foreground"}`}
           title="Click here then press Ctrl+V / Cmd+V to paste a screenshot"
         >
           <Clipboard className="w-4 h-4" />
           {isPasteFocused ? "Ready — press Ctrl+V / Cmd+V" : "Paste Screenshot"}
         </div>
-
-        {value && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={handleClear}
-            className="text-muted-foreground hover:text-destructive"
-            data-testid="button-clear-radiology"
-          >
-            <X className="w-4 h-4 mr-1" /> Clear
-          </Button>
-        )}
       </div>
 
-      {displayImageSrc && (
-        <div className="relative border rounded-lg overflow-hidden bg-muted/30 max-w-sm">
-          <img
-            src={displayImageSrc}
-            alt="Radiology image"
-            className="w-full max-h-64 object-contain"
-            data-testid="img-radiology-preview"
-          />
-          {isStoredPath && !previewUrl && (
-            <div className="absolute bottom-0 left-0 right-0 bg-black/50 text-white text-xs px-2 py-1 flex items-center gap-1">
-              <ImageIcon className="w-3 h-3" />
-              Stored in database
+      {/* Image gallery */}
+      {paths.length > 0 && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+          {paths.map((p, idx) => (
+            <div key={idx} className="relative group border rounded-lg overflow-hidden bg-muted/30 aspect-square">
+              <img
+                src={p.startsWith("/objects/") ? `/api/storage${p}` : p}
+                alt={`Radiology ${idx + 1}`}
+                className="w-full h-full object-cover"
+              />
+              <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors" />
+              <button
+                type="button"
+                onClick={() => removeAt(idx)}
+                className="absolute top-1 right-1 bg-black/60 hover:bg-destructive text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
+                title="Remove image"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+              <span className="absolute bottom-1 left-1 bg-black/50 text-white text-xs rounded px-1">
+                {idx + 1}
+              </span>
+            </div>
+          ))}
+          {isUploading && (
+            <div className="border-2 border-dashed rounded-lg aspect-square flex items-center justify-center bg-muted/20">
+              <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
             </div>
           )}
         </div>
       )}
 
-      {isExternalLink && !displayImageSrc && (
-        <div className="text-xs text-muted-foreground flex items-center gap-1 border rounded px-3 py-2 bg-muted/30">
-          <ImageIcon className="w-3 h-3" />
-          External link saved: <span className="text-primary truncate max-w-xs">{value}</span>
+      {paths.length === 0 && !isUploading && (
+        <div className="border-2 border-dashed rounded-lg p-6 text-center text-muted-foreground text-sm">
+          <ImageIcon className="w-8 h-8 mx-auto mb-2 opacity-40" />
+          No images yet — upload files or paste a screenshot
         </div>
       )}
 
-      <div className="relative">
-        <div className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none">
-          <span className="text-xs text-muted-foreground">or paste URL</span>
-        </div>
-        <Input
-          className="pl-24 text-sm"
-          placeholder="https://..."
-          value={isStoredPath ? "" : (value || "")}
-          onChange={(e) => {
-            setPreviewUrl(null);
-            onChange(e.target.value);
-          }}
-          data-testid="input-radiology-url"
-        />
-      </div>
+      {paths.length > 0 && (
+        <p className="text-xs text-muted-foreground flex items-center gap-1">
+          <Plus className="w-3 h-3" /> {paths.length} image(s) — upload or paste to add more
+        </p>
+      )}
+
     </div>
   );
 }
@@ -240,6 +240,7 @@ export function PatientForm({ initialData, isEdit }: PatientFormProps) {
     riskFactors: initialData?.riskFactors || "",
     provisionalDiagnosis: initialData?.provisionalDiagnosis || "",
     radiologyImageFilePathOrLink: initialData?.radiologyImageFilePathOrLink || "",
+    radiologyImages: initialData?.radiologyImages || "",
     emergencyReport: initialData?.emergencyReport || "",
     aiPredictionOutput: initialData?.aiPredictionOutput || "",
     finalConfirmedDiagnosisAr: initialData?.finalConfirmedDiagnosisAr || "",
@@ -447,11 +448,11 @@ export function PatientForm({ initialData, isEdit }: PatientFormProps) {
         <div className="bg-card border rounded-lg p-6 space-y-4">
           <h2 className="text-xl font-semibold border-b pb-2 mb-4">Radiology & AI</h2>
           <div className="grid grid-cols-1 gap-4">
-            <FormField control={form.control} name="radiologyImageFilePathOrLink" render={({ field }) => (
+            <FormField control={form.control} name="radiologyImages" render={({ field }) => (
               <FormItem>
-                <FormLabel>Radiology Image</FormLabel>
+                <FormLabel>Radiology Images</FormLabel>
                 <FormControl>
-                  <RadiologyUploader
+                  <MultiRadiologyUploader
                     value={field.value}
                     onChange={field.onChange}
                     patientId={watchedPatientId}

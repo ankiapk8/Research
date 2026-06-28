@@ -19,12 +19,63 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 
-function Field({ label, value }: { label: string, value: string | number | null | undefined }) {
+function Field({ label, value, rtl }: { label: string; value: string | number | null | undefined; rtl?: boolean }) {
   if (value === null || value === undefined || value === "") return null;
   return (
     <div className="mb-4">
       <div className="text-sm font-medium text-muted-foreground">{label}</div>
-      <div className="mt-1 text-sm">{value}</div>
+      <div className="mt-1 text-sm" dir={rtl ? "rtl" : undefined}>{value}</div>
+    </div>
+  );
+}
+
+function parsePaths(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  try { return JSON.parse(raw) as string[]; } catch { return raw ? [raw] : []; }
+}
+
+function RadiologyGallery({ patient }: { patient: any }) {
+  // Collect images: new multi-image field takes priority, fall back to old single field
+  const multiPaths = parsePaths(patient.radiologyImages);
+  const legacyPath = patient.radiologyImageFilePathOrLink as string | null | undefined;
+
+  const allPaths: string[] = multiPaths.length > 0
+    ? multiPaths
+    : legacyPath ? [legacyPath] : [];
+
+  if (allPaths.length === 0) return null;
+
+  const toSrc = (p: string) =>
+    p.startsWith("/objects/") ? `/api/storage${p}` : p;
+
+  return (
+    <div className="bg-card border rounded-lg p-6">
+      <h2 className="text-lg font-semibold border-b pb-2 mb-4">
+        Radiology Images <span className="text-muted-foreground font-normal text-sm">({allPaths.length})</span>
+      </h2>
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+        {allPaths.map((p, idx) => (
+          <a
+            key={idx}
+            href={toSrc(p)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="relative group border rounded-lg overflow-hidden bg-muted/30 aspect-square block"
+            title={`Image ${idx + 1} — click to open full size`}
+          >
+            <img
+              src={toSrc(p)}
+              alt={`Radiology ${idx + 1}`}
+              className="w-full h-full object-cover transition-transform group-hover:scale-105"
+              data-testid={idx === 0 ? "img-radiology-detail" : undefined}
+            />
+            <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors" />
+            <span className="absolute bottom-1 left-1 bg-black/50 text-white text-xs rounded px-1.5 py-0.5">
+              {idx + 1}
+            </span>
+          </a>
+        ))}
+      </div>
     </div>
   );
 }
@@ -98,6 +149,16 @@ export default function PatientDetail() {
           </div>
         ) : patient ? (
           <div className="space-y-6">
+            {(patient as any).collectionName || (patient as any).collectionDate ? (
+              <div className="bg-teal-50 border border-teal-200 rounded-lg p-6">
+                <h2 className="text-lg font-semibold border-b border-teal-200 pb-2 mb-4 text-teal-800">Collection Info</h2>
+                <div className="grid grid-cols-2 gap-4">
+                  <Field label="Collection Name" value={(patient as any).collectionName} />
+                  <Field label="Date of Collection" value={(patient as any).collectionDate ? format(new Date((patient as any).collectionDate), "MMM d, yyyy") : null} />
+                </div>
+              </div>
+            ) : null}
+
             <div className="bg-card border rounded-lg p-6">
               <h2 className="text-lg font-semibold border-b pb-2 mb-4">Patient Information</h2>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -137,40 +198,17 @@ export default function PatientDetail() {
               <Field label="Emergency Report" value={patient.emergencyReport} />
             </div>
 
+            <RadiologyGallery patient={patient} />
+
             <div className="bg-card border rounded-lg p-6">
-              <h2 className="text-lg font-semibold border-b pb-2 mb-4">Radiology & AI</h2>
-              {patient.radiologyImageFilePathOrLink ? (
-                <div className="mb-4">
-                  <div className="text-sm font-medium text-muted-foreground mb-2">Radiology Image</div>
-                  {patient.radiologyImageFilePathOrLink.startsWith("/objects/") ? (
-                    <div className="border rounded-lg overflow-hidden bg-muted/30 max-w-lg">
-                      <img
-                        src={`/api/storage${patient.radiologyImageFilePathOrLink}`}
-                        alt="Radiology image"
-                        className="w-full max-h-96 object-contain"
-                        data-testid="img-radiology-detail"
-                      />
-                    </div>
-                  ) : (
-                    <a
-                      href={patient.radiologyImageFilePathOrLink}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-sm text-primary underline break-all"
-                      data-testid="link-radiology"
-                    >
-                      {patient.radiologyImageFilePathOrLink}
-                    </a>
-                  )}
-                </div>
-              ) : null}
+              <h2 className="text-lg font-semibold border-b pb-2 mb-4">AI Prediction</h2>
               <Field label="AI Prediction Output" value={patient.aiPredictionOutput} />
             </div>
 
             <div className="bg-card border rounded-lg p-6">
               <h2 className="text-lg font-semibold border-b pb-2 mb-4">Final Diagnosis</h2>
               <Field label="Final Confirmed Diagnosis" value={patient.finalConfirmedDiagnosis} />
-              <Field label="Final Confirmed Diagnosis (د عزمي)" value={patient.finalConfirmedDiagnosisAr} />
+              <Field label="Final Confirmed Diagnosis (د عزمي)" value={patient.finalConfirmedDiagnosisAr} rtl />
               <Field label="Notes" value={patient.notes} />
             </div>
           </div>

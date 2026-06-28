@@ -319,6 +319,8 @@ components:
           type: ["string", "null"]
         radiologyImageFilePathOrLink:
           type: ["string", "null"]
+        radiologyImages:
+          type: ["string", "null"]
         emergencyReport:
           type: ["string", "null"]
         aiPredictionOutput:
@@ -377,6 +379,8 @@ components:
           type: ["string", "null"]
         radiologyImageFilePathOrLink:
           type: ["string", "null"]
+        radiologyImages:
+          type: ["string", "null"]
         emergencyReport:
           type: ["string", "null"]
         aiPredictionOutput:
@@ -427,6 +431,8 @@ components:
         provisionalDiagnosis:
           type: ["string", "null"]
         radiologyImageFilePathOrLink:
+          type: ["string", "null"]
+        radiologyImages:
           type: ["string", "null"]
         emergencyReport:
           type: ["string", "null"]

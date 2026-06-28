@@ -42,6 +42,8 @@ export interface UpdatePatientBody {
   /** @nullable */
   radiologyImageFilePathOrLink?: string | null;
   /** @nullable */
+  radiologyImages?: string | null;
+  /** @nullable */
   emergencyReport?: string | null;
   /** @nullable */
   aiPredictionOutput?: string | null;

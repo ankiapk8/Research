@@ -21,6 +21,7 @@ export const patientsTable = pgTable("patients", {
   riskFactors: text("risk_factors"),
   provisionalDiagnosis: text("provisional_diagnosis"),
   radiologyImageFilePathOrLink: text("radiology_image_file_path_or_link"),
+  radiologyImages: text("radiology_images"), // JSON array of stored object paths
   emergencyReport: text("emergency_report"),
   aiPredictionOutput: text("ai_prediction_output"),
   finalConfirmedDiagnosisAr: text("final_confirmed_diagnosis_ar"),

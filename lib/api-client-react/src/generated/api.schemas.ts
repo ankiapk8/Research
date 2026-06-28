@@ -48,6 +48,8 @@ export interface Patient {
   /** @nullable */
   radiologyImageFilePathOrLink?: string | null;
   /** @nullable */
+  radiologyImages?: string | null;
+  /** @nullable */
   emergencyReport?: string | null;
   /** @nullable */
   aiPredictionOutput?: string | null;
@@ -95,6 +97,8 @@ export interface CreatePatientBody {
   /** @nullable */
   radiologyImageFilePathOrLink?: string | null;
   /** @nullable */
+  radiologyImages?: string | null;
+  /** @nullable */
   emergencyReport?: string | null;
   /** @nullable */
   aiPredictionOutput?: string | null;
@@ -141,6 +145,8 @@ export interface UpdatePatientBody {
   provisionalDiagnosis?: string | null;
   /** @nullable */
   radiologyImageFilePathOrLink?: string | null;
+  /** @nullable */
+  radiologyImages?: string | null;
   /** @nullable */
   emergencyReport?: string | null;
   /** @nullable */

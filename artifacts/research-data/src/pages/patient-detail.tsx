@@ -149,7 +149,7 @@ export default function PatientDetail() {
           </div>
         ) : patient ? (
           <div className="space-y-6">
-            {(patient as any).collectionName || (patient as any).collectionDate ? (
+            {(patient as any).collectionName || (patient as any).collectionDate || (patient as any).collectionType ? (
               <div className="bg-teal-50 border border-teal-200 rounded-lg p-6">
                 <h2 className="text-lg font-semibold border-b border-teal-200 pb-2 mb-4 text-teal-800">Collection Info</h2>
                 <div className="grid grid-cols-3 gap-4">

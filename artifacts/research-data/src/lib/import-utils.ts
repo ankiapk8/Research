@@ -1,4 +1,5 @@
 import * as XLSX from "xlsx";
+import { serializeVitals, type VitalFields } from "@/lib/vitals-utils";
 
 export type ImportableField =
   | "collectionName"
@@ -11,6 +12,11 @@ export type ImportableField =
   | "dateOfVisit"
   | "chiefComplaint"
   | "vitalSigns"
+  | "vitalBP"
+  | "vitalRR"
+  | "vitalTemp"
+  | "vitalHR"
+  | "vitalO2"
   | "historyTrauma"
   | "mechanismOfInjuryAndLocalisation"
   | "signsAndSymptomsTrauma"
@@ -26,43 +32,56 @@ export type ImportableField =
   | "radiologyImageFilePathOrLink";
 
 export const FIELD_LABELS: Record<ImportableField, string> = {
-  collectionName:                "Collection Name",
-  collectionDate:                "Date of Collection",
-  collectionType:                "Collection Type",
-  patientId:                     "Patient ID",
-  patientName:                   "Patient Name",
-  age:                           "Age",
-  sex:                           "Sex",
-  dateOfVisit:                   "Date of Visit",
-  chiefComplaint:                "Chief Complaint",
-  vitalSigns:                    "Vital Signs",
-  historyTrauma:                 "History (Trauma)",
+  collectionName:                   "Collection Name",
+  collectionDate:                   "Date of Collection",
+  collectionType:                   "Collection Type",
+  patientId:                        "Patient ID",
+  patientName:                      "Patient Name",
+  age:                              "Age",
+  sex:                              "Sex",
+  dateOfVisit:                      "Date of Visit",
+  chiefComplaint:                   "Chief Complaint",
+  vitalSigns:                       "Vital Signs (combined)",
+  vitalBP:                          "BP (Blood Pressure)",
+  vitalRR:                          "RR (Respiratory Rate)",
+  vitalTemp:                        "Temperature",
+  vitalHR:                          "HR (Heart Rate)",
+  vitalO2:                          "O2 Saturation",
+  historyTrauma:                    "History (Trauma)",
   mechanismOfInjuryAndLocalisation: "Mechanism of Injury",
-  signsAndSymptomsTrauma:        "Signs & Symptoms (Trauma)",
-  historyMedical:                "History (Medical)",
-  signsAndSymptomsMedical:       "Signs & Symptoms (Medical)",
-  riskFactors:                   "Risk Factors",
-  provisionalDiagnosis:          "Provisional Diagnosis",
-  emergencyReport:               "Emergency Report",
-  aiPredictionOutput:            "AI Prediction",
-  finalConfirmedDiagnosis:       "Final Diagnosis (EN)",
-  finalConfirmedDiagnosisAr:     "Final Diagnosis (AR)",
-  notes:                         "Notes",
-  radiologyImageFilePathOrLink:  "Radiology Image Link",
+  signsAndSymptomsTrauma:           "Signs & Symptoms (Trauma)",
+  historyMedical:                   "History (Medical)",
+  signsAndSymptomsMedical:          "Signs & Symptoms (Medical)",
+  riskFactors:                      "Risk Factors",
+  provisionalDiagnosis:             "Provisional Diagnosis",
+  emergencyReport:                  "Emergency Report",
+  aiPredictionOutput:               "AI Prediction",
+  finalConfirmedDiagnosis:          "Final Diagnosis (EN)",
+  finalConfirmedDiagnosisAr:        "Final Diagnosis (AR)",
+  notes:                            "Notes",
+  radiologyImageFilePathOrLink:     "Radiology Image Link",
 };
 
-// Alternate header spellings we recognise (normalised: lowercase, stripped)
+// Alternate header spellings (normalised: lowercase, stripped of non-alphanumeric)
 const ALIASES: Array<[string[], ImportableField]> = [
   [["collectionname","collection","studyname","studyset","dataset"],              "collectionName"],
-  [["dateofcollection","collectiondate","studydate","date"],                      "collectionDate"],
+  [["dateofcollection","collectiondate","studydate"],                             "collectionDate"],
   [["collectiontype","type","category"],                                          "collectionType"],
-  [["patientid","patid","id","pid","caseid","casenumber","case"],                 "patientId"],
+  [["patientid","patid","pid","caseid","casenumber","case"],                      "patientId"],
   [["patientname","name","fullname","patient"],                                   "patientName"],
   [["age","patientage","ageyears"],                                               "age"],
   [["sex","gender","patientgender","patientsex"],                                 "sex"],
   [["dateofvisit","visitdate","admissiondate"],                                   "dateOfVisit"],
   [["chiefcomplaint","complaint","presentingcomplaint","cc","maincomplaint"],     "chiefComplaint"],
+  // Combined vitals (legacy / single-field)
   [["vitalsigns","vitals","vs"],                                                  "vitalSigns"],
+  // Individual vitals — these match our own export column headers
+  [["bp","bloodpressure","systolicdiastolic","bpmmhg"],                           "vitalBP"],
+  [["rr","respiratoryrate","breathsmin","resprate"],                              "vitalRR"],
+  [["temperature","temp","temperaturec"],                                          "vitalTemp"],
+  [["hr","heartrate","pulse","bpm"],                                              "vitalHR"],
+  [["o2sat","o2saturation","o2","spo2","oxygensaturation","oxygensat"],           "vitalO2"],
+  // Clinical fields
   [["historytrauma","traumahistory","injuryhistory","trauma"],                    "historyTrauma"],
   [["mechanismofinjury","mechanism","moi","injurymechanism","localization","mechanismofinjuryandlocalisation"], "mechanismOfInjuryAndLocalisation"],
   [["signssymptomstrauma","signsandsymptomsoftrauma","symptomsoftrauma","traumasymptoms"], "signsAndSymptomsTrauma"],
@@ -72,7 +91,7 @@ const ALIASES: Array<[string[], ImportableField]> = [
   [["provisionaldiagnosis","provisionaldx","workingdiagnosis","workingdx","impression","probablediagnosis"], "provisionalDiagnosis"],
   [["emergencyreport","emergreport","erreport","report"],                         "emergencyReport"],
   [["aiprediction","aipredictionoutput","ai","airesult","aidiagnosis"],           "aiPredictionOutput"],
-  [["finaldiagnosisen","finaldiagnosis","confirmeddiagnosis","finaldiagnosisен","diagnosis","dx","finalconfirmeddiagnosis"], "finalConfirmedDiagnosis"],
+  [["finaldiagnosisen","finaldiagnosis","confirmeddiagnosis","diagnosis","dx","finalconfirmeddiagnosis"], "finalConfirmedDiagnosis"],
   [["finaldiagnosisar","arabicdiagnosis","diagnosisarabic","finalardiagnosis","finalconfirmeddiagnosisar"], "finalConfirmedDiagnosisAr"],
   [["notes","note","comment","comments","remarks"],                               "notes"],
   [["radiologyimage","imagepath","imagelink","imagelinkpath","radiologyimagefilepathlink","allimagepaths","imagepaths","radiologyimagefilepathOrlink"], "radiologyImageFilePathOrLink"],
@@ -96,13 +115,13 @@ export function detectField(header: string): ImportableField | null {
 }
 
 export type ColumnMap = {
-  header: string;          // original Excel header
-  field: ImportableField | null; // null = unrecognised / skipped
+  header: string;
+  field: ImportableField | null;
 };
 
 export type ParsedImport = {
   columnMap: ColumnMap[];
-  rows: Record<ImportableField, string>[];  // raw string values keyed by field
+  rows: Record<ImportableField, string>[];
   skippedHeaders: string[];
 };
 
@@ -110,7 +129,6 @@ function cellToString(cell: XLSX.CellObject | undefined): string {
   if (!cell) return "";
   if (cell.t === "n") return String(cell.v ?? "");
   if (cell.t === "d") {
-    // date serial → ISO string
     const d = XLSX.SSF.parse_date_code(cell.v as number);
     if (d) {
       const pad = (n: number) => String(n).padStart(2, "0");
@@ -134,7 +152,6 @@ export function parseExcelFile(file: File): Promise<ParsedImport> {
         const range = XLSX.utils.decode_range(ws["!ref"] ?? "A1");
         const headerRow = range.s.r;
 
-        // Build column map from first row
         const columnMap: ColumnMap[] = [];
         for (let c = range.s.c; c <= range.e.c; c++) {
           const cellAddr = XLSX.utils.encode_cell({ r: headerRow, c });
@@ -143,7 +160,6 @@ export function parseExcelFile(file: File): Promise<ParsedImport> {
           columnMap.push({ header: cellVal, field: detectField(cellVal) });
         }
 
-        // Parse data rows (skip header row)
         const rows: Record<ImportableField, string>[] = [];
         for (let r = headerRow + 1; r <= range.e.r; r++) {
           const record = {} as Record<ImportableField, string>;
@@ -178,13 +194,23 @@ export function parseExcelFile(file: File): Promise<ParsedImport> {
 export function rowToPatient(row: Record<ImportableField, string>): Record<string, unknown> {
   const result: Record<string, unknown> = {};
 
+  // Collect individual vital fields so we can combine them
+  const vitalParts: Partial<VitalFields> = {};
+  let hasIndividualVitals = false;
+
   for (const [key, val] of Object.entries(row) as [ImportableField, string][]) {
     if (!val) continue;
+
+    if (key === "vitalBP")   { vitalParts.BP   = val; hasIndividualVitals = true; continue; }
+    if (key === "vitalRR")   { vitalParts.RR   = val; hasIndividualVitals = true; continue; }
+    if (key === "vitalTemp") { vitalParts.Temp = val; hasIndividualVitals = true; continue; }
+    if (key === "vitalHR")   { vitalParts.HR   = val; hasIndividualVitals = true; continue; }
+    if (key === "vitalO2")   { vitalParts.O2   = val; hasIndividualVitals = true; continue; }
+
     if (key === "age") {
       const n = parseFloat(val);
       if (!isNaN(n)) result[key] = n;
     } else if (key === "collectionDate" || key === "dateOfVisit") {
-      // Accept ISO dates or formatted dates; store as ISO yyyy-mm-dd
       const d = new Date(val);
       if (!isNaN(d.getTime())) {
         result[key] = d.toISOString().slice(0, 10);
@@ -194,6 +220,17 @@ export function rowToPatient(row: Record<ImportableField, string>): Record<strin
     } else {
       result[key] = val;
     }
+  }
+
+  // Merge individual vital fields into vitalSigns (overrides combined field if both present)
+  if (hasIndividualVitals) {
+    result["vitalSigns"] = serializeVitals({
+      BP:   vitalParts.BP   ?? "",
+      RR:   vitalParts.RR   ?? "",
+      Temp: vitalParts.Temp ?? "",
+      HR:   vitalParts.HR   ?? "",
+      O2:   vitalParts.O2   ?? "",
+    });
   }
 
   return result;

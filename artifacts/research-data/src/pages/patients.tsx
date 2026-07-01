@@ -11,6 +11,7 @@ import { format } from "date-fns";
 import { Search, Plus, ImageOff, FileSpreadsheet, Loader2, Download, Upload, Trash2 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { exportToExcel } from "@/lib/export-utils";
+import { ExcelImportDialog } from "@/components/excel-import-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -45,6 +46,7 @@ export default function Patients() {
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [isExporting, setIsExporting] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
+  const [excelImportOpen, setExcelImportOpen] = useState(false);
 
   async function handleDelete(id: number) {
     try {
@@ -91,6 +93,26 @@ export default function Patients() {
     } finally {
       setIsExporting(false);
     }
+  }
+
+  async function handleExcelImportBatch(
+    patients: Record<string, unknown>[]
+  ): Promise<{ imported: number; failed: number }> {
+    let imported = 0;
+    let failed = 0;
+    for (const rec of patients) {
+      try {
+        await createPatient.mutateAsync({ data: rec as any });
+        imported++;
+      } catch {
+        failed++;
+      }
+    }
+    if (imported > 0) {
+      queryClient.invalidateQueries({ queryKey: getListPatientsQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getGetPatientStatsQueryKey() });
+    }
+    return { imported, failed };
   }
 
   function handleJsonExport() {
@@ -173,6 +195,14 @@ export default function Patients() {
             >
               <Download className="mr-2 h-4 w-4 text-blue-600" />
               {selectedCount > 0 ? `JSON (${selectedCount})` : `JSON (${patients.length})`}
+            </Button>
+
+            <Button
+              variant="outline"
+              onClick={() => setExcelImportOpen(true)}
+            >
+              <FileSpreadsheet className="mr-2 h-4 w-4 text-emerald-600" />
+              Import Excel
             </Button>
 
             <Button
@@ -341,6 +371,12 @@ export default function Patients() {
           </Table>
         </div>
       </div>
+
+      <ExcelImportDialog
+        open={excelImportOpen}
+        onOpenChange={setExcelImportOpen}
+        onImport={handleExcelImportBatch}
+      />
     </Layout>
   );
 }

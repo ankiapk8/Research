@@ -29,7 +29,6 @@ export type ExportPatient = {
   notes?: string | null;
 };
 
-/** Parse the radiologyImages JSON field and fall back to the legacy single-image field. */
 function parseImagePaths(p: ExportPatient): string[] {
   if (p.radiologyImages) {
     try {
@@ -41,10 +40,9 @@ function parseImagePaths(p: ExportPatient): string[] {
   return [];
 }
 
-/** Convert an internal /objects/ path to a fetchable /api/storage/... URL. */
 function toFetchUrl(path: string): string {
   if (path.startsWith("/objects/")) return `/api/storage${path}`;
-  return path; // external http(s) URL — use as-is
+  return path;
 }
 
 function fmtDate(d: string | null | undefined): string {
@@ -77,10 +75,43 @@ function borderAll(cell: ExcelJS.Cell) {
   cell.border = { top: s, bottom: s, left: s, right: s };
 }
 
+const BASE_COLS = [
+  { header: "Collection Name",             key: "collectionName",     width: 22 },
+  { header: "Date of Collection",          key: "collectionDate",     width: 18 },
+  { header: "Collection Type",             key: "collectionType",     width: 16 },
+  { header: "Patient ID",                  key: "patientId",          width: 14 },
+  { header: "Patient Name",                key: "patientName",        width: 20 },
+  { header: "Age",                         key: "age",                width: 7  },
+  { header: "Sex",                         key: "sex",                width: 10 },
+  { header: "Date of Visit",               key: "dateOfVisit",        width: 15 },
+  { header: "Chief Complaint",             key: "chiefComplaint",     width: 28 },
+  { header: "Vital Signs",                 key: "vitalSigns",         width: 22 },
+  { header: "History (Trauma)",            key: "historyTrauma",      width: 25 },
+  { header: "Mechanism of Injury",         key: "mechanism",          width: 25 },
+  { header: "Signs & Symptoms (Trauma)",   key: "signsTrauma",        width: 28 },
+  { header: "History (Medical)",           key: "historyMedical",     width: 25 },
+  { header: "Signs & Symptoms (Medical)",  key: "signsMedical",       width: 28 },
+  { header: "Risk Factors",                key: "riskFactors",        width: 22 },
+  { header: "Provisional Diagnosis",       key: "provisionalDx",      width: 28 },
+  { header: "Emergency Report",            key: "emergencyReport",    width: 28 },
+  { header: "AI Prediction",               key: "aiPrediction",       width: 22 },
+  { header: "Final Diagnosis (EN)",        key: "finalDxEn",          width: 28 },
+  { header: "Final Diagnosis (AR)",        key: "finalDxAr",          width: 28 },
+  { header: "Notes",                       key: "notes",              width: 25 },
+];
+
+const IMG_H = 90;
+
 export async function exportToExcel(
   patients: ExportPatient[],
   filename = "patients"
 ): Promise<void> {
+  // Count max images any patient has (use reduce to avoid spread-args limit)
+  const maxImages = patients.reduce(
+    (acc, p) => Math.max(acc, parseImagePaths(p).length),
+    1
+  );
+
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "MedResearch";
   workbook.created = new Date();
@@ -90,43 +121,22 @@ export async function exportToExcel(
     pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1 },
   });
 
-  // Column 22 (index 21, 0-based) = first image preview
-  // Column 23 (index 22, 0-based) = all image paths as text
-  ws.columns = [
-    { header: "Collection Name",             key: "collectionName",     width: 22 },
-    { header: "Date of Collection",          key: "collectionDate",     width: 18 },
-    { header: "Collection Type",             key: "collectionType",     width: 16 },
-    { header: "Patient ID",                  key: "patientId",          width: 14 },
-    { header: "Patient Name",                key: "patientName",        width: 20 },
-    { header: "Age",                         key: "age",                width: 7  },
-    { header: "Sex",                         key: "sex",                width: 10 },
-    { header: "Date of Visit",               key: "dateOfVisit",        width: 15 },
-    { header: "Chief Complaint",             key: "chiefComplaint",     width: 28 },
-    { header: "Vital Signs",                 key: "vitalSigns",         width: 22 },
-    { header: "History (Trauma)",            key: "historyTrauma",      width: 25 },
-    { header: "Mechanism of Injury",         key: "mechanism",          width: 25 },
-    { header: "Signs & Symptoms (Trauma)",   key: "signsTrauma",        width: 28 },
-    { header: "History (Medical)",           key: "historyMedical",     width: 25 },
-    { header: "Signs & Symptoms (Medical)",  key: "signsMedical",       width: 28 },
-    { header: "Risk Factors",                key: "riskFactors",        width: 22 },
-    { header: "Provisional Diagnosis",       key: "provisionalDx",      width: 28 },
-    { header: "Emergency Report",            key: "emergencyReport",    width: 28 },
-    { header: "AI Prediction",               key: "aiPrediction",       width: 22 },
-    { header: "Final Diagnosis (EN)",        key: "finalDxEn",          width: 28 },
-    { header: "Final Diagnosis (AR)",        key: "finalDxAr",          width: 28 },
-    { header: "Notes",                       key: "notes",              width: 25 },
-    { header: "Radiology Image",             key: "radiologyImage",     width: 24 },
-    { header: "All Image Paths",             key: "allImagePaths",      width: 40 },
-  ] as unknown as ExcelJS.Column[];
+  // Build the full column list: base + one column per image slot
+  const imgCols = Array.from({ length: maxImages }, (_, i) => ({
+    header: maxImages === 1 ? "Radiology Image" : `Image ${i + 1}`,
+    key: `img_${i}`,
+    width: 24,
+  }));
 
-  const IMG_COL = 22; // 0-indexed column for the embedded image preview
-  const IMG_H   = 90;
+  ws.columns = [...BASE_COLS, ...imgCols] as unknown as ExcelJS.Column[];
 
-  // Style header row
+  const totalCols = BASE_COLS.length + maxImages;
+
+  // Style header row — includeEmpty so every defined column cell is styled
   const hdr = ws.getRow(1);
   hdr.height = 30;
   hdr.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-    if (colNumber > 24) return; // only style defined columns
+    if (colNumber > totalCols) return;
     cell.font = { bold: true, color: { argb: WHITE }, size: 10, name: "Calibri" };
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: TEAL } };
     cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
@@ -135,8 +145,14 @@ export async function exportToExcel(
 
   for (let i = 0; i < patients.length; i++) {
     const p = patients[i]!;
-    const rowIdx = i + 2;
+    const rowIdx = i + 2; // 1-indexed, row 1 is header
     const imgPaths = parseImagePaths(p);
+
+    // Build image placeholder cells (empty string so ExcelJS creates the cells)
+    const imgCellData: Record<string, string> = {};
+    for (let j = 0; j < maxImages; j++) {
+      imgCellData[`img_${j}`] = "";
+    }
 
     const row = ws.addRow({
       collectionName:   p.collectionName ?? "",
@@ -161,14 +177,13 @@ export async function exportToExcel(
       finalDxEn:        p.finalConfirmedDiagnosis ?? "",
       finalDxAr:        p.finalConfirmedDiagnosisAr ?? "",
       notes:            p.notes ?? "",
-      radiologyImage:   "",
-      allImagePaths:    imgPaths.join("\n"),
+      ...imgCellData,
     });
 
     row.height = IMG_H;
 
     row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-      if (colNumber > 24) return;
+      if (colNumber > totalCols) return;
       if (i % 2 === 0) {
         cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: TEAL_LITE } };
       }
@@ -176,14 +191,14 @@ export async function exportToExcel(
       borderAll(cell);
     });
 
-    // Embed first image as a preview in the Radiology Image column
-    if (imgPaths.length > 0) {
-      const firstSrc = toFetchUrl(imgPaths[0]!);
-      const img = await fetchImageBuffer(firstSrc);
+    // Embed each image in its own column
+    for (let imgIdx = 0; imgIdx < imgPaths.length; imgIdx++) {
+      const src = toFetchUrl(imgPaths[imgIdx]!);
+      const img = await fetchImageBuffer(src);
       if (img) {
         const imgId = workbook.addImage({ buffer: img.buffer, extension: img.extension });
         ws.addImage(imgId, {
-          tl: { col: IMG_COL, row: rowIdx - 1 } as never,
+          tl: { col: BASE_COLS.length + imgIdx, row: rowIdx - 1 } as never,
           ext: { width: 150, height: IMG_H - 6 },
           editAs: "oneCell",
         });

@@ -18,6 +18,25 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
+import { parseVitals, VITAL_DEFS } from "@/lib/vitals-utils";
+
+function VitalsDisplay({ value }: { value: string | null | undefined }) {
+  const vitals = parseVitals(value);
+  const hasAny = VITAL_DEFS.some((d) => vitals[d.key]);
+  if (!hasAny) return <p className="text-sm text-muted-foreground">—</p>;
+  return (
+    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 mt-1">
+      {VITAL_DEFS.map(({ key, label, unit }) =>
+        vitals[key] ? (
+          <div key={key} className="flex flex-col gap-0.5">
+            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{label}</span>
+            <span className="text-sm font-medium">{vitals[key]} <span className="text-xs text-muted-foreground">{unit}</span></span>
+          </div>
+        ) : null
+      )}
+    </div>
+  );
+}
 
 function Field({ label, value, rtl }: { label: string; value: string | number | null | undefined; rtl?: boolean }) {
   if (value === null || value === undefined || value === "") return null;
@@ -190,7 +209,10 @@ export default function PatientDetail() {
               <h2 className="text-lg font-semibold border-b pb-2 mb-4">Clinical Presentation</h2>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <Field label="Chief Complaint" value={patient.chiefComplaint} />
-                <Field label="Vital Signs" value={patient.vitalSigns} />
+                <div className="mb-4">
+                  <div className="text-sm font-medium text-muted-foreground mb-1">Vital Signs</div>
+                  <VitalsDisplay value={patient.vitalSigns} />
+                </div>
               </div>
             </div>
 

@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import { format } from "date-fns";
+import { parseVitals } from "@/lib/vitals-utils";
 
 export type ExportPatient = {
   id: number;
@@ -85,7 +86,11 @@ const BASE_COLS = [
   { header: "Sex",                         key: "sex",                width: 10 },
   { header: "Date of Visit",               key: "dateOfVisit",        width: 15 },
   { header: "Chief Complaint",             key: "chiefComplaint",     width: 28 },
-  { header: "Vital Signs",                 key: "vitalSigns",         width: 22 },
+  { header: "BP",                           key: "vitalBP",            width: 13 },
+  { header: "RR",                           key: "vitalRR",            width: 10 },
+  { header: "Temperature",                  key: "vitalTemp",          width: 13 },
+  { header: "HR",                           key: "vitalHR",            width: 10 },
+  { header: "O2 Sat",                       key: "vitalO2",            width: 10 },
   { header: "History (Trauma)",            key: "historyTrauma",      width: 25 },
   { header: "Mechanism of Injury",         key: "mechanism",          width: 25 },
   { header: "Signs & Symptoms (Trauma)",   key: "signsTrauma",        width: 28 },
@@ -164,7 +169,11 @@ export async function exportToExcel(
       sex:              p.sex ?? "",
       dateOfVisit:      fmtDate(p.dateOfVisit),
       chiefComplaint:   p.chiefComplaint ?? "",
-      vitalSigns:       p.vitalSigns ?? "",
+      vitalBP:          parseVitals(p.vitalSigns).BP,
+      vitalRR:          parseVitals(p.vitalSigns).RR,
+      vitalTemp:        parseVitals(p.vitalSigns).Temp,
+      vitalHR:          parseVitals(p.vitalSigns).HR,
+      vitalO2:          parseVitals(p.vitalSigns).O2,
       historyTrauma:    p.historyTrauma ?? "",
       mechanism:        p.mechanismOfInjuryAndLocalisation ?? "",
       signsTrauma:      p.signsAndSymptomsTrauma ?? "",

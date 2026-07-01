@@ -13,6 +13,34 @@ import { useCreatePatient, useUpdatePatient, getListPatientsQueryKey, getGetPati
 import { useQueryClient } from "@tanstack/react-query";
 import { useUpload } from "@workspace/object-storage-web";
 import { Upload, X, ImageIcon, Loader2, Clipboard, Plus } from "lucide-react";
+import { parseVitals, serializeVitals, VITAL_DEFS } from "@/lib/vitals-utils";
+
+function VitalSignsInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const vitals = parseVitals(value);
+  function update(key: string, val: string) {
+    onChange(serializeVitals({ ...vitals, [key]: val }));
+  }
+  return (
+    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2 pt-1">
+      {VITAL_DEFS.map(({ key, label, placeholder, unit }) => (
+        <div key={key} className="flex flex-col gap-1">
+          <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{label}</span>
+          <div className="relative">
+            <Input
+              value={vitals[key as keyof typeof vitals]}
+              onChange={(e) => update(key, e.target.value)}
+              placeholder={placeholder}
+              className="pr-9 text-sm h-9"
+            />
+            <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground/60 pointer-events-none leading-tight text-right">
+              {unit}
+            </span>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 const todayISO = () => new Date().toISOString().split("T")[0];
 
@@ -375,9 +403,11 @@ export function PatientForm({ initialData, isEdit }: PatientFormProps) {
               </FormItem>
             )} />
             <FormField control={form.control} name="vitalSigns" render={({ field }) => (
-              <FormItem>
+              <FormItem className="md:col-span-2">
                 <FormLabel>Vital Signs</FormLabel>
-                <FormControl><Textarea {...field} value={field.value || ""} data-testid="textarea-vital-signs" /></FormControl>
+                <FormControl>
+                  <VitalSignsInput value={field.value || ""} onChange={field.onChange} />
+                </FormControl>
                 <FormMessage />
               </FormItem>
             )} />

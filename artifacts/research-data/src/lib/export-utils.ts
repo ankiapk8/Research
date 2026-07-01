@@ -126,16 +126,20 @@ export async function exportToExcel(
     pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1 },
   });
 
-  // Build the full column list: base + one column per image slot
-  const imgCols = Array.from({ length: maxImages }, (_, i) => ({
+  // Build the full column list: base + image preview cols + image-paths text col
+  const imgPreviewCols = Array.from({ length: maxImages }, (_, i) => ({
     header: maxImages === 1 ? "Radiology Image" : `Image ${i + 1}`,
     key: `img_${i}`,
     width: 24,
   }));
 
-  ws.columns = [...BASE_COLS, ...imgCols] as unknown as ExcelJS.Column[];
+  // "Image Paths" is a plain-text column placed AFTER the previews so it can be
+  // read back by the importer (embedded images can't be re-imported by SheetJS).
+  const tailCols = [{ header: "Image Paths", key: "imagePaths", width: 50 }];
 
-  const totalCols = BASE_COLS.length + maxImages;
+  ws.columns = [...BASE_COLS, ...imgPreviewCols, ...tailCols] as unknown as ExcelJS.Column[];
+
+  const totalCols = BASE_COLS.length + maxImages + tailCols.length;
 
   // Style header row — includeEmpty so every defined column cell is styled
   const hdr = ws.getRow(1);

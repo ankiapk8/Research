@@ -5,6 +5,7 @@ export type ExportPatient = {
   id: number;
   collectionName?: string | null;
   collectionDate?: string | null;
+  collectionType?: string | null;
   patientId?: string | null;
   patientName?: string | null;
   age?: number | null;
@@ -20,6 +21,7 @@ export type ExportPatient = {
   riskFactors?: string | null;
   provisionalDiagnosis?: string | null;
   radiologyImageFilePathOrLink?: string | null;
+  radiologyImages?: string | null;
   emergencyReport?: string | null;
   aiPredictionOutput?: string | null;
   finalConfirmedDiagnosisAr?: string | null;
@@ -27,27 +29,34 @@ export type ExportPatient = {
   notes?: string | null;
 };
 
-function getImageSrc(path: string | null | undefined): string | null {
-  if (!path) return null;
+function parseImagePaths(p: ExportPatient): string[] {
+  // Prefer the new multi-image field
+  if (p.radiologyImages) {
+    try {
+      const arr = JSON.parse(p.radiologyImages);
+      if (Array.isArray(arr) && arr.length > 0) return arr as string[];
+    } catch { /* fall through */ }
+  }
+  // Fall back to legacy single-image field
+  if (p.radiologyImageFilePathOrLink) return [p.radiologyImageFilePathOrLink];
+  return [];
+}
+
+function getImageSrc(path: string): string {
   if (path.startsWith("/objects/")) return `/api/storage${path}`;
-  if (path.startsWith("http://") || path.startsWith("https://")) return path;
-  return null;
+  return path;
 }
 
 function fmtDate(d: string | null | undefined): string {
   if (!d) return "";
-  try {
-    return format(new Date(d), "MMM d, yyyy");
-  } catch {
-    return d;
-  }
+  try { return format(new Date(d), "MMM d, yyyy"); } catch { return d; }
 }
 
 async function fetchImageBuffer(
   src: string
 ): Promise<{ buffer: ArrayBuffer; extension: "jpeg" | "png" | "gif" } | null> {
   try {
-    const res = await fetch(src);
+    const res = await fetch(src, { credentials: "include" });
     if (!res.ok) return null;
     const blob = await res.blob();
     const mt = blob.type || "image/jpeg";
@@ -72,6 +81,9 @@ export async function exportToExcel(
   patients: ExportPatient[],
   filename = "patients"
 ): Promise<void> {
+  // Pre-calculate max number of images across all patients
+  const maxImages = Math.max(1, ...patients.map((p) => parseImagePaths(p).length));
+
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "MedResearch";
   workbook.created = new Date();
@@ -81,9 +93,11 @@ export async function exportToExcel(
     pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1 },
   });
 
-  ws.columns = [
+  // Base columns (no image cols yet)
+  const baseColumns: ExcelJS.Column[] = [
     { header: "Collection Name",             key: "collectionName",     width: 22 },
     { header: "Date of Collection",          key: "collectionDate",     width: 18 },
+    { header: "Collection Type",             key: "collectionType",     width: 16 },
     { header: "Patient ID",                  key: "patientId",          width: 14 },
     { header: "Patient Name",                key: "patientName",        width: 20 },
     { header: "Age",                         key: "age",                width: 7  },
@@ -103,9 +117,20 @@ export async function exportToExcel(
     { header: "Final Diagnosis (EN)",        key: "finalDxEn",          width: 28 },
     { header: "Final Diagnosis (AR)",        key: "finalDxAr",          width: 28 },
     { header: "Notes",                       key: "notes",              width: 25 },
-    { header: "Radiology Image",             key: "radiologyImage",     width: 24 },
   ] as unknown as ExcelJS.Column[];
 
+  // Add one column per possible image slot
+  const imageColumns: ExcelJS.Column[] = Array.from({ length: maxImages }, (_, i) => ({
+    header: maxImages === 1 ? "Radiology Image" : `Radiology Image ${i + 1}`,
+    key: `img_${i}`,
+    width: 24,
+  })) as unknown as ExcelJS.Column[];
+
+  ws.columns = [...baseColumns, ...imageColumns];
+
+  const BASE_COL_COUNT = baseColumns.length; // 0-indexed start of first image col
+
+  // Style header row
   const hdr = ws.getRow(1);
   hdr.height = 30;
   hdr.eachCell((cell) => {
@@ -116,35 +141,42 @@ export async function exportToExcel(
   });
 
   const IMG_H = 90;
-  const IMG_COL = 21; // 0-indexed: 2 new cols pushed radiology to col 21
 
   for (let i = 0; i < patients.length; i++) {
     const p = patients[i]!;
-    const rowIdx = i + 2;
+    const rowIdx = i + 2; // 1-indexed, row 1 is header
+
+    const imgPaths = parseImagePaths(p);
+
+    // Build row data — image placeholder cells are empty strings
+    const imgData = Object.fromEntries(
+      Array.from({ length: maxImages }, (_, idx) => [`img_${idx}`, ""])
+    );
 
     const row = ws.addRow({
-      collectionName:   p.collectionName ?? "",
-      collectionDate:   fmtDate(p.collectionDate),
-      patientId:        p.patientId ?? "",
-      patientName:      p.patientName ?? "",
-      age:              p.age ?? "",
-      sex:              p.sex ?? "",
-      dateOfVisit:      fmtDate(p.dateOfVisit),
-      chiefComplaint:   p.chiefComplaint ?? "",
-      vitalSigns:       p.vitalSigns ?? "",
-      historyTrauma:    p.historyTrauma ?? "",
-      mechanism:        p.mechanismOfInjuryAndLocalisation ?? "",
-      signsTrauma:      p.signsAndSymptomsTrauma ?? "",
-      historyMedical:   p.historyMedical ?? "",
-      signsMedical:     p.signsAndSymptomsMedical ?? "",
-      riskFactors:      p.riskFactors ?? "",
-      provisionalDx:    p.provisionalDiagnosis ?? "",
-      emergencyReport:  p.emergencyReport ?? "",
-      aiPrediction:     p.aiPredictionOutput ?? "",
-      finalDxEn:        p.finalConfirmedDiagnosis ?? "",
-      finalDxAr:        p.finalConfirmedDiagnosisAr ?? "",
-      notes:            p.notes ?? "",
-      radiologyImage:   "",
+      collectionName:  p.collectionName ?? "",
+      collectionDate:  fmtDate(p.collectionDate),
+      collectionType:  p.collectionType ?? "",
+      patientId:       p.patientId ?? "",
+      patientName:     p.patientName ?? "",
+      age:             p.age ?? "",
+      sex:             p.sex ?? "",
+      dateOfVisit:     fmtDate(p.dateOfVisit),
+      chiefComplaint:  p.chiefComplaint ?? "",
+      vitalSigns:      p.vitalSigns ?? "",
+      historyTrauma:   p.historyTrauma ?? "",
+      mechanism:       p.mechanismOfInjuryAndLocalisation ?? "",
+      signsTrauma:     p.signsAndSymptomsTrauma ?? "",
+      historyMedical:  p.historyMedical ?? "",
+      signsMedical:    p.signsAndSymptomsMedical ?? "",
+      riskFactors:     p.riskFactors ?? "",
+      provisionalDx:   p.provisionalDiagnosis ?? "",
+      emergencyReport: p.emergencyReport ?? "",
+      aiPrediction:    p.aiPredictionOutput ?? "",
+      finalDxEn:       p.finalConfirmedDiagnosis ?? "",
+      finalDxAr:       p.finalConfirmedDiagnosisAr ?? "",
+      notes:           p.notes ?? "",
+      ...imgData,
     });
 
     row.height = IMG_H;
@@ -157,13 +189,15 @@ export async function exportToExcel(
       borderAll(cell);
     });
 
-    const src = getImageSrc(p.radiologyImageFilePathOrLink);
-    if (src) {
+    // Embed each image in its own column
+    for (let imgIdx = 0; imgIdx < imgPaths.length; imgIdx++) {
+      const path = imgPaths[imgIdx]!;
+      const src = getImageSrc(path);
       const img = await fetchImageBuffer(src);
       if (img) {
-        const imgId = workbook.addImage({ buffer: img.buffer, extension: img.extension });
-        ws.addImage(imgId, {
-          tl: { col: IMG_COL, row: rowIdx - 1 } as never,
+        const imageId = workbook.addImage({ buffer: img.buffer, extension: img.extension });
+        ws.addImage(imageId, {
+          tl: { col: BASE_COL_COUNT + imgIdx, row: rowIdx - 1 } as never,
           ext: { width: 150, height: IMG_H - 6 },
           editAs: "oneCell",
         });

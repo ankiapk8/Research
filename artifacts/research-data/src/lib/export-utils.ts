@@ -29,22 +29,22 @@ export type ExportPatient = {
   notes?: string | null;
 };
 
+/** Parse the radiologyImages JSON field and fall back to the legacy single-image field. */
 function parseImagePaths(p: ExportPatient): string[] {
-  // Prefer the new multi-image field
   if (p.radiologyImages) {
     try {
       const arr = JSON.parse(p.radiologyImages);
       if (Array.isArray(arr) && arr.length > 0) return arr as string[];
     } catch { /* fall through */ }
   }
-  // Fall back to legacy single-image field
   if (p.radiologyImageFilePathOrLink) return [p.radiologyImageFilePathOrLink];
   return [];
 }
 
-function getImageSrc(path: string): string {
+/** Convert an internal /objects/ path to a fetchable /api/storage/... URL. */
+function toFetchUrl(path: string): string {
   if (path.startsWith("/objects/")) return `/api/storage${path}`;
-  return path;
+  return path; // external http(s) URL — use as-is
 }
 
 function fmtDate(d: string | null | undefined): string {
@@ -81,9 +81,6 @@ export async function exportToExcel(
   patients: ExportPatient[],
   filename = "patients"
 ): Promise<void> {
-  // Pre-calculate max number of images across all patients
-  const maxImages = Math.max(1, ...patients.map((p) => parseImagePaths(p).length));
-
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "MedResearch";
   workbook.created = new Date();
@@ -93,8 +90,9 @@ export async function exportToExcel(
     pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1 },
   });
 
-  // Base columns (no image cols yet)
-  const baseColumns: ExcelJS.Column[] = [
+  // Column 22 (index 21, 0-based) = first image preview
+  // Column 23 (index 22, 0-based) = all image paths as text
+  ws.columns = [
     { header: "Collection Name",             key: "collectionName",     width: 22 },
     { header: "Date of Collection",          key: "collectionDate",     width: 18 },
     { header: "Collection Type",             key: "collectionType",     width: 16 },
@@ -117,87 +115,75 @@ export async function exportToExcel(
     { header: "Final Diagnosis (EN)",        key: "finalDxEn",          width: 28 },
     { header: "Final Diagnosis (AR)",        key: "finalDxAr",          width: 28 },
     { header: "Notes",                       key: "notes",              width: 25 },
+    { header: "Radiology Image",             key: "radiologyImage",     width: 24 },
+    { header: "All Image Paths",             key: "allImagePaths",      width: 40 },
   ] as unknown as ExcelJS.Column[];
 
-  // Add one column per possible image slot
-  const imageColumns: ExcelJS.Column[] = Array.from({ length: maxImages }, (_, i) => ({
-    header: maxImages === 1 ? "Radiology Image" : `Radiology Image ${i + 1}`,
-    key: `img_${i}`,
-    width: 24,
-  })) as unknown as ExcelJS.Column[];
-
-  ws.columns = [...baseColumns, ...imageColumns];
-
-  const BASE_COL_COUNT = baseColumns.length; // 0-indexed start of first image col
+  const IMG_COL = 22; // 0-indexed column for the embedded image preview
+  const IMG_H   = 90;
 
   // Style header row
   const hdr = ws.getRow(1);
   hdr.height = 30;
-  hdr.eachCell((cell) => {
+  hdr.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+    if (colNumber > 24) return; // only style defined columns
     cell.font = { bold: true, color: { argb: WHITE }, size: 10, name: "Calibri" };
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: TEAL } };
     cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
     borderAll(cell);
   });
 
-  const IMG_H = 90;
-
   for (let i = 0; i < patients.length; i++) {
     const p = patients[i]!;
-    const rowIdx = i + 2; // 1-indexed, row 1 is header
-
+    const rowIdx = i + 2;
     const imgPaths = parseImagePaths(p);
 
-    // Build row data — image placeholder cells are empty strings
-    const imgData = Object.fromEntries(
-      Array.from({ length: maxImages }, (_, idx) => [`img_${idx}`, ""])
-    );
-
     const row = ws.addRow({
-      collectionName:  p.collectionName ?? "",
-      collectionDate:  fmtDate(p.collectionDate),
-      collectionType:  p.collectionType ?? "",
-      patientId:       p.patientId ?? "",
-      patientName:     p.patientName ?? "",
-      age:             p.age ?? "",
-      sex:             p.sex ?? "",
-      dateOfVisit:     fmtDate(p.dateOfVisit),
-      chiefComplaint:  p.chiefComplaint ?? "",
-      vitalSigns:      p.vitalSigns ?? "",
-      historyTrauma:   p.historyTrauma ?? "",
-      mechanism:       p.mechanismOfInjuryAndLocalisation ?? "",
-      signsTrauma:     p.signsAndSymptomsTrauma ?? "",
-      historyMedical:  p.historyMedical ?? "",
-      signsMedical:    p.signsAndSymptomsMedical ?? "",
-      riskFactors:     p.riskFactors ?? "",
-      provisionalDx:   p.provisionalDiagnosis ?? "",
-      emergencyReport: p.emergencyReport ?? "",
-      aiPrediction:    p.aiPredictionOutput ?? "",
-      finalDxEn:       p.finalConfirmedDiagnosis ?? "",
-      finalDxAr:       p.finalConfirmedDiagnosisAr ?? "",
-      notes:           p.notes ?? "",
-      ...imgData,
+      collectionName:   p.collectionName ?? "",
+      collectionDate:   fmtDate(p.collectionDate),
+      collectionType:   p.collectionType ?? "",
+      patientId:        p.patientId ?? "",
+      patientName:      p.patientName ?? "",
+      age:              p.age ?? "",
+      sex:              p.sex ?? "",
+      dateOfVisit:      fmtDate(p.dateOfVisit),
+      chiefComplaint:   p.chiefComplaint ?? "",
+      vitalSigns:       p.vitalSigns ?? "",
+      historyTrauma:    p.historyTrauma ?? "",
+      mechanism:        p.mechanismOfInjuryAndLocalisation ?? "",
+      signsTrauma:      p.signsAndSymptomsTrauma ?? "",
+      historyMedical:   p.historyMedical ?? "",
+      signsMedical:     p.signsAndSymptomsMedical ?? "",
+      riskFactors:      p.riskFactors ?? "",
+      provisionalDx:    p.provisionalDiagnosis ?? "",
+      emergencyReport:  p.emergencyReport ?? "",
+      aiPrediction:     p.aiPredictionOutput ?? "",
+      finalDxEn:        p.finalConfirmedDiagnosis ?? "",
+      finalDxAr:        p.finalConfirmedDiagnosisAr ?? "",
+      notes:            p.notes ?? "",
+      radiologyImage:   "",
+      allImagePaths:    imgPaths.join("\n"),
     });
 
     row.height = IMG_H;
-    row.alignment = { vertical: "middle", wrapText: true };
 
-    row.eachCell((cell) => {
+    row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+      if (colNumber > 24) return;
       if (i % 2 === 0) {
         cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: TEAL_LITE } };
       }
+      cell.alignment = { vertical: "middle", wrapText: true };
       borderAll(cell);
     });
 
-    // Embed each image in its own column
-    for (let imgIdx = 0; imgIdx < imgPaths.length; imgIdx++) {
-      const path = imgPaths[imgIdx]!;
-      const src = getImageSrc(path);
-      const img = await fetchImageBuffer(src);
+    // Embed first image as a preview in the Radiology Image column
+    if (imgPaths.length > 0) {
+      const firstSrc = toFetchUrl(imgPaths[0]!);
+      const img = await fetchImageBuffer(firstSrc);
       if (img) {
-        const imageId = workbook.addImage({ buffer: img.buffer, extension: img.extension });
-        ws.addImage(imageId, {
-          tl: { col: BASE_COL_COUNT + imgIdx, row: rowIdx - 1 } as never,
+        const imgId = workbook.addImage({ buffer: img.buffer, extension: img.extension });
+        ws.addImage(imgId, {
+          tl: { col: IMG_COL, row: rowIdx - 1 } as never,
           ext: { width: 150, height: IMG_H - 6 },
           editAs: "oneCell",
         });

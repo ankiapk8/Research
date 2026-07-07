@@ -8,7 +8,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { useState, useMemo, useRef } from "react";
 import { format } from "date-fns";
-import { Search, Plus, ImageOff, FileSpreadsheet, Loader2, Download, Upload, Trash2 } from "lucide-react";
+import { Search, Plus, ImageOff, FileSpreadsheet, Loader2, Download, Upload, Trash2, ChevronUp, ChevronDown, ChevronsUpDown } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { exportToExcel } from "@/lib/export-utils";
 import { ExcelImportDialog } from "@/components/excel-import-dialog";
@@ -36,7 +37,17 @@ function RadiologyThumb({ value }: { value: string | null | undefined }) {
 
 export default function Patients() {
   const [search, setSearch] = useState("");
-  const { data, isLoading } = useListPatients({ search });
+  const [sexFilter, setSexFilter] = useState<string>("all");
+  const [typeFilter, setTypeFilter] = useState<string>("all");
+  const [sortKey, setSortKey] = useState<string>("createdAt");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+
+  const { data, isLoading } = useListPatients({
+    search,
+    sex: sexFilter !== "all" ? sexFilter : undefined,
+    collectionType: typeFilter !== "all" ? typeFilter : undefined,
+    limit: 1000,
+  });
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const createPatient = useCreatePatient();
@@ -83,7 +94,31 @@ export default function Patients() {
     }
   }
 
-  const patients = useMemo(() => data?.patients ?? [], [data]);
+  const patients = useMemo(() => {
+    const list = data?.patients ?? [];
+    return [...list].sort((a, b) => {
+      const av = (a as unknown as Record<string, unknown>)[sortKey];
+      const bv = (b as unknown as Record<string, unknown>)[sortKey];
+      if (av == null && bv == null) return 0;
+      if (av == null) return 1;
+      if (bv == null) return -1;
+      const cmp = String(av).localeCompare(String(bv), undefined, { numeric: true });
+      return sortDir === "asc" ? cmp : -cmp;
+    });
+  }, [data, sortKey, sortDir]);
+
+  function toggleSort(key: string) {
+    if (sortKey === key) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    else { setSortKey(key); setSortDir("asc"); }
+  }
+
+  function SortIcon({ col }: { col: string }) {
+    if (sortKey !== col) return <ChevronsUpDown className="ml-1 h-3.5 w-3.5 text-muted-foreground/40 inline" />;
+    return sortDir === "asc"
+      ? <ChevronUp className="ml-1 h-3.5 w-3.5 inline" />
+      : <ChevronDown className="ml-1 h-3.5 w-3.5 inline" />;
+  }
+
   const allIds = useMemo(() => patients.map((p) => p.id), [patients]);
   const allSelected = allIds.length > 0 && allIds.every((id) => selectedIds.has(id));
   const someSelected = allIds.some((id) => selectedIds.has(id));
@@ -260,11 +295,32 @@ export default function Patients() {
           <div className="flex items-center space-x-2 flex-1 max-w-sm">
             <Search className="w-4 h-4 text-muted-foreground shrink-0" />
             <Input
-              placeholder="Search by ID or Name..."
+              placeholder="Search by ID, Name, Diagnosis..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
+          <Select value={typeFilter} onValueChange={setTypeFilter}>
+            <SelectTrigger className="w-44">
+              <SelectValue placeholder="Collection Type" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Types</SelectItem>
+              <SelectItem value="Normal">Normal</SelectItem>
+              <SelectItem value="Abnormal">Abnormal</SelectItem>
+              <SelectItem value="Suspicious">Suspicious</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={sexFilter} onValueChange={setSexFilter}>
+            <SelectTrigger className="w-36">
+              <SelectValue placeholder="Sex" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Sexes</SelectItem>
+              <SelectItem value="Male">Male</SelectItem>
+              <SelectItem value="Female">Female</SelectItem>
+            </SelectContent>
+          </Select>
           {selectedCount > 0 && (
             <div className="flex items-center gap-2">
               <span className="text-sm text-muted-foreground">
@@ -317,13 +373,25 @@ export default function Patients() {
                   />
                 </TableHead>
                 <TableHead className="w-16">Radiology</TableHead>
-                <TableHead>Patient ID</TableHead>
-                <TableHead>Name</TableHead>
-                <TableHead>Age</TableHead>
+                <TableHead className="cursor-pointer select-none" onClick={() => toggleSort("patientId")}>
+                  Patient ID <SortIcon col="patientId" />
+                </TableHead>
+                <TableHead className="cursor-pointer select-none" onClick={() => toggleSort("patientName")}>
+                  Name <SortIcon col="patientName" />
+                </TableHead>
+                <TableHead className="cursor-pointer select-none" onClick={() => toggleSort("age")}>
+                  Age <SortIcon col="age" />
+                </TableHead>
                 <TableHead>Sex</TableHead>
-                <TableHead>Date of Visit</TableHead>
-                <TableHead>Collection Name</TableHead>
-                <TableHead>Collection Date</TableHead>
+                <TableHead className="cursor-pointer select-none" onClick={() => toggleSort("dateOfVisit")}>
+                  Date of Visit <SortIcon col="dateOfVisit" />
+                </TableHead>
+                <TableHead className="cursor-pointer select-none" onClick={() => toggleSort("collectionName")}>
+                  Collection Name <SortIcon col="collectionName" />
+                </TableHead>
+                <TableHead className="cursor-pointer select-none" onClick={() => toggleSort("collectionDate")}>
+                  Collection Date <SortIcon col="collectionDate" />
+                </TableHead>
                 <TableHead>Provisional Diagnosis</TableHead>
                 <TableHead className="w-28">Actions</TableHead>
               </TableRow>

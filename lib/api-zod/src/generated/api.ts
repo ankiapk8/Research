@@ -22,6 +22,7 @@ export const HealthCheckResponse = zod.object({
 export const ListPatientsQueryParams = zod.object({
   search: zod.coerce.string().nullish(),
   sex: zod.coerce.string().nullish(),
+  collectionType: zod.coerce.string().nullish(),
   limit: zod.coerce.number().nullish(),
   offset: zod.coerce.number().nullish(),
 });
@@ -109,6 +110,12 @@ export const GetPatientStatsResponse = zod.object({
   ageBrackets: zod.array(
     zod.object({
       bracket: zod.string(),
+      count: zod.number(),
+    }),
+  ),
+  collectionTypeCounts: zod.array(
+    zod.object({
+      type: zod.string(),
       count: zod.number(),
     }),
   ),

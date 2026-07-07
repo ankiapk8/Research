@@ -18,6 +18,10 @@ export type ListPatientsParams = {
   /**
    * @nullable
    */
+  collectionType?: string | null;
+  /**
+   * @nullable
+   */
   limit?: number | null;
   /**
    * @nullable

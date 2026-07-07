@@ -180,6 +180,11 @@ export interface AgeBracket {
   count: number;
 }
 
+export interface CollectionTypeCount {
+  type: string;
+  count: number;
+}
+
 export interface PatientStats {
   total: number;
   maleCount: number;
@@ -187,6 +192,7 @@ export interface PatientStats {
   recentCount: number;
   diagnosisCounts: DiagnosisCount[];
   ageBrackets: AgeBracket[];
+  collectionTypeCounts: CollectionTypeCount[];
 }
 
 export interface UploadUrlRequest {
@@ -217,6 +223,10 @@ export type ListPatientsParams = {
    * @nullable
    */
   sex?: string | null;
+  /**
+   * @nullable
+   */
+  collectionType?: string | null;
   /**
    * @nullable
    */

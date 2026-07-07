@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AgeBracket } from "./ageBracket";
+import type { CollectionTypeCount } from "./collectionTypeCount";
 import type { DiagnosisCount } from "./diagnosisCount";
 
 export interface PatientStats {
@@ -15,4 +16,5 @@ export interface PatientStats {
   recentCount: number;
   diagnosisCounts: DiagnosisCount[];
   ageBrackets: AgeBracket[];
+  collectionTypeCounts: CollectionTypeCount[];
 }

@@ -44,6 +44,10 @@ paths:
           in: query
           schema:
             type: ["string", "null"]
+        - name: collectionType
+          in: query
+          schema:
+            type: ["string", "null"]
         - name: limit
           in: query
           schema:
@@ -483,6 +487,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AgeBracket"
+        collectionTypeCounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/CollectionTypeCount"
       required:
         - total
         - maleCount
@@ -490,6 +498,7 @@ components:
         - recentCount
         - diagnosisCounts
         - ageBrackets
+        - collectionTypeCounts
 
     DiagnosisCount:
       type: object
@@ -511,6 +520,17 @@ components:
           type: integer
       required:
         - bracket
+        - count
+
+    CollectionTypeCount:
+      type: object
+      properties:
+        type:
+          type: string
+        count:
+          type: integer
+      required:
+        - type
         - count
 
     UploadUrlRequest:

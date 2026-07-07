@@ -2,7 +2,7 @@ import { Layout } from "@/components/layout";
 import { useGetPatient, getGetPatientQueryKey, useDeletePatient, getListPatientsQueryKey, getGetPatientStatsQueryKey } from "@workspace/api-client-react";
 import { useParams, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
-import { Edit, Trash2 } from "lucide-react";
+import { Edit, Trash2, Printer } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
 import { 
@@ -135,6 +135,9 @@ export default function PatientDetail() {
           
           {patient && (
             <div className="flex gap-2">
+              <Button variant="outline" onClick={() => window.print()}>
+                <Printer className="w-4 h-4 mr-2" /> Print
+              </Button>
               <Button variant="outline" onClick={() => setLocation(`/patients/${patient.id}/edit`)}>
                 <Edit className="w-4 h-4 mr-2" /> Edit
               </Button>

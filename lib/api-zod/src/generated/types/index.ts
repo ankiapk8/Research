@@ -7,6 +7,7 @@
  */
 
 export * from "./ageBracket";
+export * from "./collectionTypeCount";
 export * from "./createPatientBody";
 export * from "./diagnosisCount";
 export * from "./errorEnvelope";

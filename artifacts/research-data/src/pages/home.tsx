@@ -1,7 +1,7 @@
 import { useGetPatientStats } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from "recharts";
 import { Users, Activity, Clock, PersonStanding } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -121,6 +121,77 @@ export default function Home() {
                 </CardContent>
               </Card>
             </div>
+
+            {stats.collectionTypeCounts.length > 0 && (
+              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7">
+                <Card className="col-span-3">
+                  <CardHeader>
+                    <CardTitle>Collection Type Breakdown</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="h-[260px]">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie
+                            data={stats.collectionTypeCounts}
+                            dataKey="count"
+                            nameKey="type"
+                            cx="50%"
+                            cy="50%"
+                            innerRadius={60}
+                            outerRadius={95}
+                            paddingAngle={3}
+                          >
+                            {stats.collectionTypeCounts.map((entry, idx) => (
+                              <Cell key={entry.type} fill={COLORS[idx % COLORS.length]} />
+                            ))}
+                          </Pie>
+                          <RechartsTooltip
+                            contentStyle={{ backgroundColor: 'hsl(var(--popover))', border: '1px solid hsl(var(--border))', borderRadius: 'var(--radius)' }}
+                            formatter={(value, name) => [value, name]}
+                          />
+                          <Legend />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </CardContent>
+                </Card>
+                <Card className="col-span-4">
+                  <CardHeader>
+                    <CardTitle>Type Summary</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-3 mt-2">
+                      {stats.collectionTypeCounts.map((entry, idx) => (
+                        <div key={entry.type} className="flex items-center gap-3">
+                          <div
+                            className="w-3 h-3 rounded-full shrink-0"
+                            style={{ backgroundColor: COLORS[idx % COLORS.length] }}
+                          />
+                          <div className="flex-1 flex items-center justify-between">
+                            <span className="text-sm font-medium">{entry.type}</span>
+                            <div className="flex items-center gap-2">
+                              <div className="w-32 bg-muted rounded-full h-2 overflow-hidden">
+                                <div
+                                  className="h-2 rounded-full"
+                                  style={{
+                                    width: `${Math.round((entry.count / stats.total) * 100)}%`,
+                                    backgroundColor: COLORS[idx % COLORS.length],
+                                  }}
+                                />
+                              </div>
+                              <span className="text-sm text-muted-foreground w-16 text-right">
+                                {entry.count} ({Math.round((entry.count / stats.total) * 100)}%)
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+            )}
           </>
         ) : null}
       </div>

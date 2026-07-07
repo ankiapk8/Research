@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, ilike, or, sql, desc } from "drizzle-orm";
+import { and, eq, ilike, or, sql, desc } from "drizzle-orm";
 import { db, patientsTable } from "@workspace/db";
 import {
   ListPatientsQueryParams,
@@ -31,9 +31,7 @@ router.get("/patients", async (req, res): Promise<void> => {
     return;
   }
 
-  const { search, sex, limit = 100, offset = 0 } = parsed.data;
-
-  let query = db.select().from(patientsTable);
+  const { search, sex, collectionType, limit = 100, offset = 0 } = parsed.data;
 
   const conditions = [];
 
@@ -48,17 +46,13 @@ router.get("/patients", async (req, res): Promise<void> => {
       )
     );
   }
+  if (sex) conditions.push(eq(patientsTable.sex, sex));
+  if (collectionType) conditions.push(eq(patientsTable.collectionType, collectionType));
 
-  if (sex) {
-    conditions.push(eq(patientsTable.sex, sex));
-  }
-
-  const whereQuery =
-    conditions.length > 0
-      ? query.where(conditions.length === 1 ? conditions[0]! : sql`${conditions[0]} AND ${conditions[1]}`)
-      : query;
-
-  const patients = await whereQuery
+  const patients = await db
+    .select()
+    .from(patientsTable)
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(desc(patientsTable.createdAt))
     .limit(limit ?? 100)
     .offset(offset ?? 0);
@@ -130,6 +124,15 @@ router.get("/patients/stats", async (_req, res): Promise<void> => {
     }
   }
 
+  const collectionTypeMap = new Map<string, number>();
+  for (const p of allPatients) {
+    const t = p.collectionType ?? "Unspecified";
+    collectionTypeMap.set(t, (collectionTypeMap.get(t) ?? 0) + 1);
+  }
+  const collectionTypeCounts = Array.from(collectionTypeMap.entries())
+    .map(([type, count]) => ({ type, count }))
+    .sort((a, b) => b.count - a.count);
+
   res.json(
     GetPatientStatsResponse.parse({
       total,
@@ -138,6 +141,7 @@ router.get("/patients/stats", async (_req, res): Promise<void> => {
       recentCount,
       diagnosisCounts,
       ageBrackets,
+      collectionTypeCounts,
     })
   );
 });

@@ -44,9 +44,33 @@ export default function Patients() {
 
   const deletePatient = useDeletePatient();
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [isDeletingSelected, setIsDeletingSelected] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const [excelImportOpen, setExcelImportOpen] = useState(false);
+
+  async function handleDeleteSelected() {
+    setIsDeletingSelected(true);
+    let deleted = 0;
+    let failed = 0;
+    for (const id of selectedIds) {
+      try {
+        await deletePatient.mutateAsync({ id });
+        deleted++;
+      } catch {
+        failed++;
+      }
+    }
+    queryClient.invalidateQueries({ queryKey: getListPatientsQueryKey() });
+    queryClient.invalidateQueries({ queryKey: getGetPatientStatsQueryKey() });
+    setSelectedIds(new Set());
+    setIsDeletingSelected(false);
+    toast({
+      title: `Deleted ${deleted} record(s)`,
+      description: failed > 0 ? `${failed} could not be deleted.` : undefined,
+      variant: failed > 0 ? "destructive" : "default",
+    });
+  }
 
   async function handleDelete(id: number) {
     try {
@@ -242,12 +266,41 @@ export default function Patients() {
             />
           </div>
           {selectedCount > 0 && (
-            <span className="text-sm text-muted-foreground">
-              {selectedCount} of {patients.length} selected
-              <button className="ml-2 text-primary underline text-sm" onClick={() => setSelectedIds(new Set())}>
-                Clear
-              </button>
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-muted-foreground">
+                {selectedCount} of {patients.length} selected
+                <button className="ml-2 text-primary underline text-sm" onClick={() => setSelectedIds(new Set())}>
+                  Clear
+                </button>
+              </span>
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button variant="destructive" size="sm" disabled={isDeletingSelected}>
+                    {isDeletingSelected
+                      ? <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      : <Trash2 className="mr-2 h-4 w-4" />}
+                    {isDeletingSelected ? "Deleting…" : `Delete (${selectedCount})`}
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Delete {selectedCount} record{selectedCount > 1 ? "s" : ""}?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      This will permanently remove {selectedCount} selected patient record{selectedCount > 1 ? "s" : ""}. This action cannot be undone.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction
+                      onClick={handleDeleteSelected}
+                      className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                    >
+                      Delete All
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            </div>
           )}
         </div>
 

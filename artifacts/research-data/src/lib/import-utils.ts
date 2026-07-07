@@ -29,7 +29,8 @@ export type ImportableField =
   | "finalConfirmedDiagnosis"
   | "finalConfirmedDiagnosisAr"
   | "notes"
-  | "radiologyImageFilePathOrLink";
+  | "radiologyImageFilePathOrLink"
+  | "radiologyImages";
 
 export const FIELD_LABELS: Record<ImportableField, string> = {
   collectionName:                   "Collection Name",
@@ -60,6 +61,7 @@ export const FIELD_LABELS: Record<ImportableField, string> = {
   finalConfirmedDiagnosisAr:        "Final Diagnosis (AR)",
   notes:                            "Notes",
   radiologyImageFilePathOrLink:     "Radiology Image Link",
+  radiologyImages:                  "Image Paths (multi-image)",
 };
 
 // Alternate header spellings (normalised: lowercase, stripped of non-alphanumeric)
@@ -94,7 +96,9 @@ const ALIASES: Array<[string[], ImportableField]> = [
   [["finaldiagnosisen","finaldiagnosis","confirmeddiagnosis","diagnosis","dx","finalconfirmeddiagnosis"], "finalConfirmedDiagnosis"],
   [["finaldiagnosisar","arabicdiagnosis","diagnosisarabic","finalardiagnosis","finalconfirmeddiagnosisar"], "finalConfirmedDiagnosisAr"],
   [["notes","note","comment","comments","remarks"],                               "notes"],
-  [["radiologyimage","imagepath","imagelink","imagelinkpath","radiologyimagefilepathlink","allimagepaths","imagepaths","radiologyimagefilepathOrlink"], "radiologyImageFilePathOrLink"],
+  [["radiologyimage","imagelink","imagelinkpath","radiologyimagefilepathlink","radiologyimagefilepathOrlink"], "radiologyImageFilePathOrLink"],
+  // "Image Paths" is our own export column — maps to the multi-image JSON field
+  [["imagepaths","imagepath","allimagepaths","allimages","radiologyimages"], "radiologyImages"],
 ];
 
 function normalise(s: string): string {
@@ -206,6 +210,24 @@ export function rowToPatient(row: Record<ImportableField, string>): Record<strin
     if (key === "vitalTemp") { vitalParts.Temp = val; hasIndividualVitals = true; continue; }
     if (key === "vitalHR")   { vitalParts.HR   = val; hasIndividualVitals = true; continue; }
     if (key === "vitalO2")   { vitalParts.O2   = val; hasIndividualVitals = true; continue; }
+
+    // "Image Paths" column — pipe-separated or JSON array — restore as radiologyImages JSON
+    if (key === "radiologyImages") {
+      const trimmed = val.trim();
+      let paths: string[] = [];
+      if (trimmed.startsWith("[")) {
+        try { paths = JSON.parse(trimmed) as string[]; } catch { paths = [trimmed]; }
+      } else {
+        paths = trimmed.split("|").map((s) => s.trim()).filter(Boolean);
+      }
+      if (paths.length > 0) {
+        result["radiologyImages"] = JSON.stringify(paths);
+        if (!result["radiologyImageFilePathOrLink"] && paths[0]) {
+          result["radiologyImageFilePathOrLink"] = paths[0];
+        }
+      }
+      continue;
+    }
 
     if (key === "age") {
       const n = parseFloat(val);

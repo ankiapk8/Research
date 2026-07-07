@@ -191,6 +191,7 @@ export async function exportToExcel(
       finalDxAr:        p.finalConfirmedDiagnosisAr ?? "",
       notes:            p.notes ?? "",
       ...imgCellData,
+      imagePaths:       imgPaths.join(" | "),
     });
 
     row.height = IMG_H;

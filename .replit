@@ -22,5 +22,5 @@ timeoutMs = 20000
 [userenv]
 
 [userenv.shared]
-APP_PASSWORD_HASH = "$2b$12$RL6i2NbjtoOeYpFY2tgFjuh8.IDqJ4/7.6o5FZc8ij2BBbBiFJAOS"
+APP_PASSWORD_HASH = "$2b$10$nIKzY4OVvwwvy5YUN1uDlueSOa3svd0flG4bJytGJjl4kthbySY9O"
 APP_USERNAME = "Khaled"
